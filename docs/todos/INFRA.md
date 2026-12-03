@@ -62,6 +62,13 @@ PR #50 (`7703ea39`, `a3a0c99c`, `1b038fa1`, `657cd360`, `bc2d72c0`, `1ff1d803`),
 - [ ] Dev: the ball checkpoint `yolox/yolox_l-sahi-sn-ball-native.pth` was replaced under the same name on 2026-11-27 while the cache keys ignored model content, so a ball result computed with the old weights can have been served from the cache since. This deploy ends that; rerun ball tracking where it matters.
 - [ ] After the deploy: upload an `.MP4` file; run `object_tracker` twice (the second run comes from the cache, and its `provenance` shows `models` with hashes); run a plugin against a stopped Ray app (failure reason `analyser_plugin_not_deployed`).
 
+### When `feature/plugin-cancellation` is deployed
+
+`a7c87459` (Ray cancellation) and `b60b12c1` (`plugin/run/restart`). Not merged yet. No migration, no new setting; old and new `analyser`/`inference_ray` work with each other, so no restart order is needed.
+
+- [ ] After the deploy: start `object_tracker` on a long video and delete the run while it runs. Within a few seconds the `inference_ray` log shows "plugin stopped, the job was cancelled", the analyser log "job … cancelled", and the GPU memory of the Ray worker drops (`nvidia-smi`). Before, the plugin ran to its end.
+- [ ] `plugin/run/restart` on a running `team_clustering` run with another `K`: the old run disappears, the new one runs with the new value.
+
 ### When `cleanup/plugins` is deployed
 
 Merged into `develop` on 2026-11-19 and deployed on dev the same day; the dev steps were done on 2026-11-27 (see Done). Open for prod:
