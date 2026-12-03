@@ -10,6 +10,8 @@ from data import DataManager
 from inference_ray.plugin import (
     AnalyserPluginManager,
     AnalyserPlugin,
+    CancelCheck,
+    PluginCancelled,
     ValkeyProgressCallback,
 )
 
@@ -27,9 +29,15 @@ class Deployment:
         job_id = data.get("job_id")
         logging.debug("[Deployment] job %s inputs=%s parameters=%s", job_id, inputs, parameters)
 
-        # NOTE: This callback pushes the progress reported by the plugin (self.update_callbacks())
-        # to valkey, referenced via job_id. Analyser reads it from GetPluginStatus()..
-        callbacks = [ValkeyProgressCallback(job_id)] if job_id else None
+        # A cancelled job stops at the plugin's next progress report (self.update_callbacks()): CancelCheck
+        # raises PluginCancelled there. ValkeyProgressCallback pushes the progress to valkey under job_id;
+        # the analyser reads it in GetPluginStatus().
+        cancel = CancelCheck(job_id)
+        if cancel.cancelled():
+            # cancelled while the request waited in Ray Serve's queue
+            logging.info("[Deployment] job %s cancelled before the plugin started", job_id)
+            return error_response("cancelled", "cancelled before the plugin started", status_code=409)
+        callbacks = [cancel, ValkeyProgressCallback(job_id)] if job_id else [cancel]
 
         plugin_inputs = {}
         for name, id in (inputs or {}).items():
@@ -39,8 +47,8 @@ class Deployment:
                 return error_response("input_not_found", f"input {name} ({id}) not found", status_code=404)
             plugin_inputs[name] = data
 
-        # Blocking plugin call in a bounded executor; a cancelled request does not stop the thread (docs/components/inference/serving.md, Cancellation).
-        
+        # Blocking plugin call in the default executor. Cancelling the request does not stop the thread by
+        # itself; setting the CancelCheck event does, at the next progress report (docs/components/inference/serving.md, Cancellation).
         loop = asyncio.get_running_loop()
         try:
             results = await loop.run_in_executor(
@@ -54,8 +62,12 @@ class Deployment:
                 ),
             )
         except asyncio.CancelledError:
-            logging.info("[Deployment] plugin call cancelled (client disconnected)")
+            cancel.event.set()
+            logging.info("[Deployment] job %s: request cancelled (client disconnected), stopping the plugin", job_id)
             raise
+        except PluginCancelled:
+            logging.info("[Deployment] job %s: plugin stopped, the job was cancelled", job_id)
+            return error_response("cancelled", "stopped at a progress report", status_code=409)
         except Exception as e:
             # Ray Serve would answer a plain-text 500; this one tells the analyser what happened.
             logging.exception("[Deployment] job %s: plugin failed", job_id)
