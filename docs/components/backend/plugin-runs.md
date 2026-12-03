@@ -53,11 +53,23 @@ The view stores `{"value": original name, "path": ...}` per field in `parameters
 
 ## Cancellation
 
-`utils/cancellation.py`: stopping the Celery work behind plugin runs and videos that are being deleted, and logging how.
+`utils/cancellation.py`: stopping the Celery work behind plugin runs and videos that are being deleted, and logging how. `plugin_run_actions.delete_plugin_runs()` is the delete path of `plugin/run/delete` and `plugin/run/restart`.
 
 A queued task is stopped by revoke: the worker discards it when it would start. A task that is already running only stops on the cancel message its `cancellation_watcher` listens for. Both are sent, because the status read here can change before they arrive; the log's `stage` says which one is expected to take effect, so a task that kept going can be traced from its `plugin_run.cancel` or `video.conversion.cancel` line to the task's own `cancel.received` (or its absence).
 
 `utils/events.py`, `cancellation_watcher(kind, resource_id)`: yields a `threading.Event` that is set the moment `publish_cancel(kind, resource_id)` is called, for the lifetime of the `with` block. It opens a Valkey pub/sub connection, subscribes to the resource's cancel channel, starts a daemon listener thread that sets the event (and optionally runs `on_cancel()` on that thread), and closes the connection when the block exits. The listener is not joined on purpose: it notices `stop` and exits within one `get_message()` timeout (<= 1 s), and waiting for that would make every normal completion pay up to a second for nothing.
+
+The cancel reaches the Ray plugin too: the task's watcher calls the analyser's `abort_plugin`, which sets the job's cancel flag, and the Ray deployment stops the plugin at its next progress report ([analyser.md](../analyser.md#cancellation), [inference/serving.md](../inference/serving.md#cancellation)).
+
+## Restart
+
+`plugin/run/restart` (`views/plugin_run.py`, logic in `plugin_run_actions.restart_plugin_run()`): stop a run and start its plugin again, e.g. with corrected parameters. Body `{"plugin_run_id", "parameters"?}`; without `parameters`, the run's `request_parameters` are reused. Any status can be restarted; same write permission as `plugin/run/delete`.
+
+1. Refusals, which leave the run as it was: `restart_needs_uploads` (409; the run had uploaded files, only their names are recorded, so the plugin form has to be used again), `not_restartable` (409; no `request_parameters`, runs from before migration `0072`), `run_has_dependents` (409, with `plugin_run_ids`; unfinished runs take this run as input through a `PluginRun` parameter in `PARAMETER_REFERENCES` and would fail without it), `plugin_unavailable` (400), `validation_error` (400) like `plugin/run/new`.
+2. The new run is created and enqueued through `PluginManager.run`, validated like `plugin/run/new`. `_files` is always empty: uploads only come with `plugin/run/new`.
+3. Then the old run is deleted and its work stopped, as `plugin/run/delete` does (`reason="user_restart"` in the cancel log). The new run exists first, so a failed start leaves the user with the old run.
+
+The answer is `plugin/run/new`'s plus `replaced_plugin_run_id`. The run is replaced by a new row on purpose, not re-queued under its old ID like an interrupted run ([Recovery](#recovery)): the old task stops on the missing row, so it can't overwrite the new run's status. Run entries carry `request_parameters`, so a run form can be prefilled from them.
 
 ## Live events
 
@@ -83,7 +95,7 @@ It runs before gunicorn starts (`manage.py reconcile_plugin_runs`) and when a Ce
 - `plugin_manager.py` › `run_plugin`, dependency wait: plugin dependencies are detected by hard-coded parameter names (`object_tracker_id`, `object_tracker_run_id`). Declare them on the serializer or task instead.
 - `utils/analyser_client.py` › progress write: progress is enforced monotonic per run, so a task that makes several analyser calls with different `progress_range`s can suppress later phases. If tasks start doing this, add a phase / sequence field to `PluginRun` and enforce monotonic progress per phase.
 - `models.py` › `PluginRun.task_id`: add `db_index=True` if it is ever queried, and optionally validate the Celery task-id format.
-- `views/plugin_run.py` › `PluginRunDelete`: deleting a `posdata_convert` run deletes its uploaded TrackingData (and the `kpi_computation` runs on it) inline. Move this into a dedicated task that cleans up orphaned runs and files.
+- `plugin_run_actions.py` › `delete_plugin_runs`: deleting a `posdata_convert` run deletes its uploaded TrackingData (and the `kpi_computation` runs on it) inline. Move this into a dedicated task that cleans up orphaned runs and files.
 - `signals.py`: `post_save` handlers call `publish_*()` directly, so a save inside a transaction that later rolls back is still announced. Publish in `transaction.on_commit(...)`.
 - `signals.py`: the in-memory dedup `_last_published` is a plain dict per process; it does not deduplicate globally and can suppress legitimate events when other fields change. Simplify it or move it to the cache.
 - `signals.py`: make it explicit in code, not just in comments, that `.update()` paths must call `publish_*()`.

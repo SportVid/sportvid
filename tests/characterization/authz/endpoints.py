@@ -96,4 +96,5 @@ ENDPOINTS = [
     # ---------- tracking data and plugin runs
     Endpoint("tracking_data/rename", POST_JSON, lambda w: {"id": h(w.tracking_data), "name": "renamed"}, "write"),
     Endpoint("plugin/run/new", POST_JSON, lambda w: {"plugin": "object_tracker", "video_id": h(w.video), "parameters": {}}, "write"),
+    Endpoint("plugin/run/restart", POST_JSON, lambda w: {"plugin_run_id": h(w.plugin_run)}, "write"),
 ]

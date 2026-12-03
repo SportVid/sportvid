@@ -60,6 +60,8 @@ OWNER_RESPONSES = {
     "video/analysis/setselectedfaceclustering": (404, "error"),  # (500, "error") before T13
     "tracking_data/rename": (200, "ok"),
     "plugin/run/new": (200, "ok"),
+    # added 2026-12-03; the world's run has no request_parameters, so it reaches the restartable check
+    "plugin/run/restart": (409, "error"),
 }
 
 
