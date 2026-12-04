@@ -93,12 +93,16 @@ def active_dependents(run):
 def restart_plugin_run(run, user, parameters=None):
     """Start `run`'s plugin again on its video, then delete `run` and stop its work.
 
-    `parameters` are the new run's parameters as plugin/run/new takes them; None reuses the ones
-    `run` was submitted with. Returns PluginManager.run's result ({"plugin_run_id", "entry", ...}).
+    `parameters` (as plugin/run/new takes them) are applied over the ones `run` was submitted with,
+    one top-level name at a time (a nested dict such as detector_params is replaced as a whole);
+    None reuses them unchanged. Returns PluginManager.run's result ({"plugin_run_id", "entry", ...}).
 
     Raises RestartRefused when `run` cannot be restarted, and serializers.ValidationError for
     invalid parameters. Either way `run` is left as it was.
     """
+    if run.status == PluginRun.STATUS_DONE:
+        # its results would be deleted; running it again with other settings is plugin/run/new
+        raise RestartRefused("run_finished")
     if (run.parameters or {}).get("_files"):
         # only the names of uploaded files are recorded, the files are gone: the plugin form has to be used again
         raise RestartRefused("restart_needs_uploads")
@@ -111,10 +115,10 @@ def restart_plugin_run(run, user, parameters=None):
         # they would fail once their input is gone
         raise RestartRefused("run_has_dependents", plugin_run_ids=sorted(d.hex for d in dependents))
 
-    if parameters is None:
-        parameters = dict(run.request_parameters)
+    submitted = {k: v for k, v in run.request_parameters.items() if k != "_files"}
+    changes = {k: v for k, v in (parameters or {}).items() if k != "_files"}
     # uploads only come with plugin/run/new; "_files" is set as plugin/run/new sets it without any
-    parameters = {**parameters, "_files": {}}
+    parameters = {**submitted, **changes, "_files": {}}
 
     denied = unreadable_references(parameters, user)
     if denied:
@@ -130,7 +134,13 @@ def restart_plugin_run(run, user, parameters=None):
         raise RestartRefused("plugin_not_started")
 
     # The new run exists before the old one goes, so a failed start leaves the user with the old run.
-    delete_plugin_runs(PluginRun.objects.filter(id=run.id), reason="user_restart")
+    # Of two restarts of the same run (a double click), only the one whose delete removed the old row
+    # keeps its new run; the other takes its new run back and answers like for a deleted run.
+    if not delete_plugin_runs(PluginRun.objects.filter(id=run.id), reason="user_restart"):
+        delete_plugin_runs(PluginRun.objects.filter(id=result["plugin_run_id"]), reason="restart_superseded")
+        log_event(logger, "plugin_run.restart.superseded", plugin_run_id=run.id, plugin=run.type,
+                  new_plugin_run_id=result["plugin_run_id"])
+        raise RestartRefused("not_exist")
     log_event(logger, "plugin_run.restart", plugin_run_id=run.id, plugin=run.type,
-              new_plugin_run_id=result["plugin_run_id"], parameters_changed=parameters != {**run.request_parameters, "_files": {}})
+              new_plugin_run_id=result["plugin_run_id"], changed=sorted(k for k in changes if submitted.get(k) != changes[k]))
     return result

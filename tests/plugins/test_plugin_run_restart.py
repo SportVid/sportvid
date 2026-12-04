@@ -77,15 +77,54 @@ def test_restart_without_parameters_reuses_the_submitted_ones(client, video, enq
     assert (new.parameters["K"], new.parameters["clustering_algo"]) == (4, "HDBSCAN")
 
 
-def test_a_finished_or_failed_run_can_be_restarted(client, video, enqueued_tasks, cancel_messages):
+@pytest.mark.parametrize("status", [PluginRun.STATUS_ERROR, PluginRun.STATUS_UNKNOWN])
+def test_a_failed_or_interrupted_run_can_be_restarted(client, video, enqueued_tasks, cancel_messages, status):
     old = new_run(client, "team_clustering", video, {"K": 3})
-    PluginRun.objects.filter(id=old.id).update(status=PluginRun.STATUS_ERROR)
+    PluginRun.objects.filter(id=old.id).update(status=status)
 
     r = restart(client, old.id.hex, {"K": 4})
 
     assert r.status_code == 200
     assert not PluginRun.objects.filter(id=old.id).exists()
-    assert cancel_messages == []  # nothing was running
+
+
+def test_a_finished_run_is_not_restarted(client, video, enqueued_tasks, cancel_messages):
+    """Its results would be deleted; running it again with other settings is plugin/run/new."""
+    old = new_run(client, "team_clustering", video, {"K": 3})
+    PluginRun.objects.filter(id=old.id).update(status=PluginRun.STATUS_DONE)
+    enqueued_tasks.clear()
+
+    r = restart(client, old.id.hex, {"K": 4})
+
+    assert (r.status_code, r.json()["type"]) == (409, "run_finished")
+    assert PluginRun.objects.filter(id=old.id).exists()
+    assert enqueued_runs(enqueued_tasks) == []
+
+
+def test_given_parameters_are_applied_over_the_submitted_ones(client, video, enqueued_tasks, cancel_messages):
+    """Only the names in the request change; the others keep their submitted values, not the defaults."""
+    old = running(new_run(client, "team_clustering", video, {"K": 4, "clustering_algo": "HDBSCAN"}))
+
+    r = restart(client, old.id.hex, {"K": 5})
+
+    new = PluginRun.objects.get(id=r.json()["plugin_run_id"])
+    assert (new.parameters["K"], new.parameters["clustering_algo"]) == (5, "HDBSCAN")
+    assert new.request_parameters == {"K": 5, "clustering_algo": "HDBSCAN", "_files": {}}
+
+
+def test_of_two_restarts_of_the_same_run_only_one_keeps_its_new_run(client, alice, video, enqueued_tasks,
+                                                                    cancel_messages):
+    """A double click: both requests passed the checks before either deleted the old run."""
+    from backend.plugin_run_actions import RestartRefused, restart_plugin_run
+
+    old = running(new_run(client, "team_clustering", video, {"K": 3}))
+    first = restart_plugin_run(old, alice, {"K": 4})
+
+    with pytest.raises(RestartRefused) as refused:
+        restart_plugin_run(old, alice, {"K": 5})  # the same row, read before the first delete
+
+    assert refused.value.type == "not_exist"
+    assert [r.id.hex for r in PluginRun.objects.all()] == [first["plugin_run_id"]]
 
 
 @pytest.mark.parametrize("parameters, field", [
@@ -140,7 +179,7 @@ def test_a_run_that_unfinished_runs_depend_on_is_not_restarted(client, video, en
 
 
 def test_finished_dependents_do_not_block_a_restart(client, video, enqueued_tasks, cancel_messages):
-    tracker = make_run(video, type="object_tracker", status=PluginRun.STATUS_DONE, request_parameters={"_files": {}})
+    tracker = make_run(video, type="object_tracker", status=PluginRun.STATUS_ERROR, request_parameters={"_files": {}})
     make_run(video, type="team_clustering", status=PluginRun.STATUS_DONE,
              parameters={"object_tracker_id": tracker.id.hex})
     make_run(video, type="osnet_reid", status=PluginRun.STATUS_ERROR,
