@@ -1,6 +1,6 @@
 # Plan: re-queue plugin runs interrupted by a crash or restart
 
-Status: steps 1, 2 and 4 implemented (`8b856055`, on `develop` since 2026-11-17, deployed on dev 2026-11-19, not on prod). Step 3 ("Restart"): the API is implemented (`b60b12c1`, branch `feature/plugin-cancellation`, see [backend/plugin-runs.md › Restart](../../components/backend/plugin-runs.md#restart)); it takes one run of any status, accepts new parameters, and replaces the run by a new row instead of re-queuing it under its ID. The button is open in [FRONTEND.md › Plugin runs](../FRONTEND.md#plugin-runs) (frontend work waits, see FRONTEND.md). The text below is the plan as written on 2026-11-03 against `develop` @ `d91505eb`; its line links are from then.
+Status: steps 1, 2 and 4 implemented (`8b856055`, on `develop` since 2026-11-17, deployed on dev 2026-11-19, not on prod). Step 3 ("Restart"): the API is implemented (`ac14405a`, branch `feature/plugin-cancellation`, see [backend/plugin-runs.md › Restart](../../components/backend/plugin-runs.md#restart)); it takes one run of any status, accepts new parameters, and replaces the run by a new row instead of re-queuing it under its ID. The button is open in [FRONTEND.md › Plugin runs](../FRONTEND.md#plugin-runs) (frontend work waits, see FRONTEND.md). The text below is the plan as written on 2026-11-03 against `develop` @ `d91505eb`; its line links are from then.
 
 Where the implementation differs from the plan:
 
