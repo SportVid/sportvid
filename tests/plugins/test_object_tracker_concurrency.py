@@ -67,6 +67,9 @@ class ObjectTrackerConcurrencyTest(unittest.TestCase):
             def finalize(self):
                 pass
 
+            def exported_embeddings(self):
+                return None
+
         package = ModuleType("_sportvid_tracker_test")
         package.__path__ = [str(plugins)]
         tracker = ModuleType(f"{package.__name__}.tracker")
