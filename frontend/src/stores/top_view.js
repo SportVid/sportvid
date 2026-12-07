@@ -370,7 +370,7 @@ export const useTopViewStore = defineStore(
     }
 
     // Projects a plain-object bbox dataset (time -> [tracklet, ...]) onto the pitch, matching the tracklet
-    // layout produced by bytetrack/object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
+    // layout produced by object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
     // (beyond its lens's range) are dropped. Null without a calibration.
     async function _projectBboxDataToPitch(bboxData) {
       if (!calibrationAssetStore.calibrationMatrix) return null;
@@ -514,7 +514,7 @@ export const useTopViewStore = defineStore(
 
     async function transformBBoxToPositionDataTopView(
       calibrationAssetId,
-      bytetrackPluginId,
+      objectTrackerPluginId,
       updatedBboxes = null
     ) {
       calibrationAssetStore.loadCalibrationAsset(calibrationAssetId);
@@ -528,7 +528,7 @@ export const useTopViewStore = defineStore(
         // was active before, so it no longer applies here.
         teamClusteringRunId.value = null;
         reidRunId.value = null;
-        await bboxesStore.loadBboxData(bytetrackPluginId);
+        await bboxesStore.loadBboxData(objectTrackerPluginId);
       }
 
       if (bboxesStore.bboxDataActive && bboxesStore.bboxDataActive.length > 0) {

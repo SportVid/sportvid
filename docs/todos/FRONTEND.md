@@ -6,9 +6,6 @@ Rule since 2026-11-17: the frontend is changed only for trivial edits (deleting 
 
 ## Plugin catalogue
 
-- [ ] Remove the translation keys of the plugins removed from the catalogue (`modal.plugin.<name>.*` for audio_rms, audio_freq, audio_amp, whisper, face_clustering, insightface_identification, deepface_emotion, insightface_facesize, color_analysis, color_brightness_analysis, clip, clip_ontology, x_clip, places_classification, place_clustering, blip_vqa, ocr, shotdetection, shot_density, shot_type_classification, shot_scalar_annotation, bytetrack, and the groups audio/face/color/identification) from `en.json`/`de.json`, after checking nothing else uses them. Left in place by the plugin cleanup (`75fc36ec`).
-- [ ] Face-cluster views start `cluster_to_scalar` (`ClusterItemCard.vue`) and read `face_clustering` runs (`stores/cluster_timeline_item.js`). Both plugins are removed (`75fc36ec`); the button now gets `plugin_unavailable`, as it did before because they were never deployed. Hide or remove it, and decide what the cluster views show for old runs. ([ClusterItemCard.vue](../../frontend/src/components/tibava/ClusterItemCard.vue), [cluster_timeline_item.js](../../frontend/src/stores/cluster_timeline_item.js))
-- [ ] The standalone `bytetrack` plugin is removed (`75fc36ec`); old bytetrack runs still exist. When they no longer matter, drop bytetrack as a tracking source in `stores/bboxes.js`, `stores/position_data.js`, `useObjectTrackerPlayerRuns.js`, `usePositionDataStatus.js`, `usePluginParams.js`, `ModalPositionDataSelect.vue`, `ModalStatus.vue` and `VideoView.vue`. Until then the code keeps old runs readable.
 - [ ] `pitch_filter` (backend, `tasks/pitch_filter.py`) has no form; nothing in the UI starts it. Add one to the position-data flow if it should be used.
 
 ## Plugin forms
@@ -59,18 +56,19 @@ Done so far: lens profile picker (`LensProfileSelect.vue`, `ModalVideoLensProfil
 
 ## Result data
 
-- [ ] Check in the browser that result data arrives where it is drawn, now that listings without `add_results` really come without data (BACKEND.md): scalar timelines ([timeline.js](../../frontend/src/stores/timeline.js) loads the data per run before the timelines reach the store), the shot list's thumbnails ([video.js](../../frontend/src/stores/video.js) loads the newest thumbnail run), and results of a run that finishes while the view is open (`loadResultsForRun`). The bundle builds; this was not clicked through. Added 2026-11-13.
-- [ ] `ModalTimelineExport.vue`, `VisualizationGraph.vue` and `Timeline.vue` read `result.data` straight from the store. They are covered by the timeline store's load, but would break for a timeline whose result is fetched some other way; move them to `forPluginRunWithData`.
+- [ ] Check in the browser that result data arrives where it is drawn, now that listings without `add_results` really come without data (BACKEND.md): scalar timelines ([timeline.js](../../frontend/src/stores/timeline.js) loads the data per run before the timelines reach the store), and results of a run that finishes while the view is open (`loadResultsForRun`). The bundle builds; this was not clicked through. Added 2026-11-13.
+- [ ] `ModalTimelineExport.vue` and `Timeline.vue` read `result.data` straight from the store. They are covered by the timeline store's load, but would break for a timeline whose result is fetched some other way; move them to `forPluginRunWithData`.
 
 ## Cleanup
 
-- [ ] Remove the orphan components `timeline/ModalAnnotation.vue`, `calibration-asset/ModalReferenceObjectDelete.vue` and `visualization/VideoVisualization.vue`. Nothing imports them. (audit D4)
+- [ ] Remove the orphan components `timeline/ModalAnnotation.vue` and `calibration-asset/ModalReferenceObjectDelete.vue`. Nothing imports them. (audit D4)
 - [ ] Build the bundle with `npm ci` instead of `npm install` so it follows `package-lock.json` (T6). (audit V8)
 
 ## Done (delete after the next release note)
 
 `f143b373` (PR #51) is on `develop` since 2026-12-03 (`e6532fbb`), not deployed. `75fc36ec` (merged into `develop` on 2026-11-19) and `8b856055` are deployed on dev (`deploy-dev` @ `121bb325`, 2026-11-19), not on prod. All other hashes are deployed on both servers with `0635f1f1` (2026-11-06).
 
+- [x] TIB-AV-A leftovers removed from the frontend, following the backend cleanup (`75fc36ec`, `6d0ecf7d`); branch `feature/advanced-pitch-filter`, not yet committed. Deleted: `components/tibava/` (cluster, shot, transcript and wordcloud views, the `cluster_to_scalar` button), the unused person/constellation graphs and `VideoVisualization.vue`/`VisualizationMenu.vue`/`VisualizationGraph.vue`, `stores/shot.js` and `stores/cluster_timeline_item.js` with their loads in `video.js`, `plugin_run.js` and `AnalysisView.vue`, the empty post-upload analyser list, the `image_input`/`csv_input` fields, the thumbnail entry of the batch dialog, the TIB-AV-A demo video on the welcome page, and the translation keys of the removed plugins and groups. Kept for `feature/transcript-wordcloud`, which builds on them: `transcriptSegments`, `nonTranscripts`, the `modal.plugin.whisper` keys, and the npm packages `d3-cloud`/`stopword` (`vis`/`vis-network` are unused and can go). `bytetrack` is no longer read as a plugin type (old standalone bytetrack runs no longer show up as tracking source); ByteTrack stays as a tracker of `object_tracker`, and the tutorial ids/texts say Object Tracker. Not built or clicked through.
 - [x] `object_tracker` player runs can add `yolox_sn_ball` as ball detector (`ballDetectorField`, both dialogs; default none; the low-fps hint also shows for it). Exception to the trivial-edits rule, agreed with the maintainer (branch `feature/ui-ball-detector`).
 - [x] The commented-out bootstrap block in `main.js`, with its stale-auth TODO, is deleted (`f143b373`, PR #51).
 - [x] The batch dialog (`ModalPlugin.vue`) lists only plugins the backend has: the entries of the removed plugins, of ten plugins that never had a backend task, and of `bytetrack` are gone (the audio, face, colour and identification groups with them), as is the disabled shot-detection option in `ModalVideoUpload.vue`. The `n_fft` slider item went with the audio entry. Deletions only; the bundle builds (`75fc36ec`).

@@ -48,7 +48,7 @@ export const useBboxesStore = defineStore(
             .forVideo(playerStore.videoId)
             .filter(
               (e) =>
-                ["bytetrack", "object_tracker"].includes(e.type) &&
+                e.type === "object_tracker" &&
                 e.status === "DONE" &&
                 e.id === pluginRunId
             )
@@ -104,7 +104,7 @@ export const useBboxesStore = defineStore(
 
       if (!bboxData.applyAllPlayerId && !bboxData.applyAllTeamId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           bbox_id: bboxData.bboxId,
           player_id: bboxData.playerId,
           new_player_id: bboxData.newPlayerId,
@@ -113,7 +113,7 @@ export const useBboxesStore = defineStore(
         };
       } else if (bboxData.applyAllPlayerId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           player_id: bboxData.playerId,
           new_player_id: bboxData.newPlayerId,
           team_id: bboxData.teamId?.id ?? bboxData.teamId,
@@ -122,7 +122,7 @@ export const useBboxesStore = defineStore(
         };
       } else if (bboxData.applyAllTeamId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           team_id: bboxData.teamId?.id ?? bboxData.teamId,
           new_team_id: bboxData.newTeamId,
           update_all_team_id: bboxData.applyAllTeamId,
@@ -138,7 +138,7 @@ export const useBboxesStore = defineStore(
           // Route the refresh to whichever plugin run was actually edited, so the
           // merged view (VideoPlayer overlay + TopView) reflects the change without
           // dropping the other run's data.
-          if (bboxData.bytetrackRunId === bboxBallPluginRunId.value) {
+          if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
             topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
           } else if (topViewStore.teamClusteringRunId || topViewStore.reidRunId) {
             // The response is un-merged data: patch the edit onto the merged copy instead (docs/components/frontend/data-stores.md, Merges).
@@ -171,18 +171,18 @@ export const useBboxesStore = defineStore(
 
       if (!bboxData.applyAllPlayerId && !bboxData.applyAllTeamId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           bbox_id: bboxData.bboxId,
         };
       } else if (bboxData.applyAllPlayerId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           player_id: bboxData.playerId,
           delete_all_player_id: bboxData.applyAllPlayerId,
         };
       } else if (bboxData.applyAllTeamId) {
         params.value = {
-          object_tracker_run_id: bboxData.bytetrackRunId,
+          object_tracker_run_id: bboxData.objectTrackerRunId,
           team_id: bboxData.teamId?.id ?? bboxData.teamId,
           delete_all_team_id: bboxData.applyAllTeamId,
         };
@@ -194,7 +194,7 @@ export const useBboxesStore = defineStore(
           params.value
         );
         if (res.data.status === "ok") {
-          if (bboxData.bytetrackRunId === bboxBallPluginRunId.value) {
+          if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
             topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
           } else if (topViewStore.teamClusteringRunId || topViewStore.reidRunId) {
             // See the matching branch in updateBboxData above for why the merged copy is

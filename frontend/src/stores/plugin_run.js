@@ -9,7 +9,6 @@ import { useAnnotationCategoryStore } from "@/stores/annotation_category";
 import { useTimelineStore } from "@/stores/timeline";
 import { useTimelineSegmentStore } from "@/stores/timeline_segment";
 import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_annotation";
-import { useClusterTimelineItemStore } from "@/stores/cluster_timeline_item";
 
 // Automatic runs the user can't start (thumbnail, camera_motion_classification): hidden from status lists, pickers and badges.
 export const INTERNAL_PLUGIN_TYPES = ["thumbnail", "camera_motion_classification"];
@@ -171,10 +170,9 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     const timelineStore = useTimelineStore();
     const timelineSegmentStore = useTimelineSegmentStore();
     const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
-    const clusterTimelineItemStore = useClusterTimelineItemStore();
 
     await Promise.all([
-      // with data: the finished run's results are drawn right away (thumbnails, scalar timelines)
+      // with data: the finished run's results are drawn right away (scalar timelines)
       pluginRunResultStore.fetchForVideo({ pluginRunId, addResults: true }),
       annotationCategoryStore.clearStore(),
       annotationStore.clearStore(),
@@ -182,7 +180,6 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       annotationStore.fetchForVideo({ videoId }),
       timelineSegmentStore.fetchForVideo({ videoId }),
       timelineSegmentAnnotationStore.fetchForVideo({ videoId }),
-      clusterTimelineItemStore.fetchAll(videoId),
     ]);
     timelineStore.fetchForVideo({ videoId });
   };

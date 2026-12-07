@@ -37,7 +37,7 @@
                   class="mt-1 ga-4"
                 >
                   <v-btn
-                    data-tour="posdata-generate-bytetrack"
+                    data-tour="posdata-generate-object-tracker"
                     @click="showObjectTrackerModal = true"
                   >
                     {{ $t("position_data.generate.object_tracker") }}
@@ -141,7 +141,7 @@
             :description="$t('modal.plugin.object_tracker.plugin_description')"
             :paramsFactory="objectTrackerParams"
             :videoId="playerStore.videoId"
-            runButtonDataTour="posdata-bytetrack-run"
+            runButtonDataTour="posdata-object-tracker-run"
           />
           <ModalPluginRun
             v-if="showDltModal"

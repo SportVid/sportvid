@@ -272,17 +272,6 @@ const SPORT_FIELD_DEFAULTS = {
 
 const sportDefaults = computed(() => SPORT_FIELD_DEFAULTS[video.value.sport] ?? null);
 
-// plugins the user can pick to run after the upload (thumbnail and camera motion always run)
-const analysers = ref([]);
-const selectedAnalysers = ref(analysers.value.filter((a) => !a.disabled).map((a) => a.model));
-watch(
-  analysers,
-  (list) => {
-    selectedAnalysers.value = list.filter((a) => !a.disabled).map((a) => a.model);
-  },
-  { immediate: true }
-);
-
 const dialog = ref(props.modelValue);
 watch(
   () => dialog.value,
@@ -404,7 +393,6 @@ const validateFile = (file) => {
 const uploadVideo = async () => {
   const params = {
     video: video.value,
-    analyser: selectedAnalysers.value,
   };
 
   await videoUploadStore.upload(params);

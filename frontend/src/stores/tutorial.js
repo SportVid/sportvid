@@ -118,10 +118,10 @@ export const useTutorialStore = defineStore("tutorial", () => {
       requirements: ["video-uploaded", "analysis-view-opened", "position-data-not-selected"],
     },
     {
-      id: "posdata-bytetrack",
+      id: "posdata-object-tracker",
       group: "position_data",
-      name: t("modal.tutorial.posdata_bytetrack.name"),
-      description: t("modal.tutorial.posdata_bytetrack.description"),
+      name: t("modal.tutorial.posdata_object_tracker.name"),
+      description: t("modal.tutorial.posdata_object_tracker.description"),
       icon: "mdi-crosshairs-gps",
       disabled: false,
       requirements: ["video-uploaded", "analysis-view-opened", "position-data-not-selected"],
@@ -669,26 +669,26 @@ export const useTutorialStore = defineStore("tutorial", () => {
         },
       ],
     },
-    "posdata-bytetrack": {
+    "posdata-object-tracker": {
       steps: [
         {
-          id: "bytetrack-intro",
-          text: t("tutorials.posdata_bytetrack.intro"),
+          id: "object-tracker-intro",
+          text: t("tutorials.posdata_object_tracker.intro"),
           attachTo: {
-            element: '[data-tour="posdata-generate-bytetrack"]',
+            element: '[data-tour="posdata-generate-object-tracker"]',
             on: "right",
           },
           buttons: [],
           when: createClickToNextStepHandler(0, []),
         },
         {
-          id: "bytetrack-fps",
+          id: "object-tracker-fps",
           // fps is hidden (removed from the DOM, see Parameters.vue's simpleHidden filter) in
           // simple experience mode, so this step's target never exists there -- skip it.
           requiresComplexMode: true,
-          text: t("tutorials.posdata_bytetrack.fps"),
+          text: t("tutorials.posdata_object_tracker.fps"),
           attachTo: {
-            element: '[data-tour="bytetrack-fps"]',
+            element: '[data-tour="object-tracker-fps"]',
             on: "left",
           },
           when: createNoOverlayHandler(),
@@ -702,10 +702,10 @@ export const useTutorialStore = defineStore("tutorial", () => {
           ],
         },
         {
-          id: "bytetrack-run",
-          text: t("tutorials.posdata_bytetrack.run_plugin"),
+          id: "object-tracker-run",
+          text: t("tutorials.posdata_object_tracker.run_plugin"),
           attachTo: {
-            element: '[data-tour="posdata-bytetrack-run"]',
+            element: '[data-tour="posdata-object-tracker-run"]',
             on: "top",
           },
           buttons: [
@@ -1363,7 +1363,7 @@ export const useTutorialStore = defineStore("tutorial", () => {
               },
             },
             {
-              text: t("tutorials.position_data_generation.choose_bytetrack"),
+              text: t("tutorials.position_data_generation.choose_object_tracker"),
               action: () => {
                 tour.value.show("pipeline-select-dlt");
               },
@@ -1400,17 +1400,17 @@ export const useTutorialStore = defineStore("tutorial", () => {
             {
               text: "Next",
               action: () => {
-                tour.value.show("pipeline-select-bytetrack");
+                tour.value.show("pipeline-select-object-tracker");
               },
             },
           ],
         },
         // index 4
         {
-          id: "pipeline-select-bytetrack",
-          text: t("tutorials.position_data_generation.select_bytetrack"),
+          id: "pipeline-select-object-tracker",
+          text: t("tutorials.position_data_generation.select_object_tracker"),
           attachTo: {
-            element: '[data-tour="posdata-generate-bytetrack"]',
+            element: '[data-tour="posdata-generate-object-tracker"]',
             on: "right",
           },
           buttons: [

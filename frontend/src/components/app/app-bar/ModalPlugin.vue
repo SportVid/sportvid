@@ -182,21 +182,6 @@ watch(showCalibrationCreate, (newVal, oldVal) => {
 
 const plugins = ref([
   {
-    id: 5,
-    name: t("modal.plugin.groups.shot"),
-    children: [
-      {
-        name: t("modal.plugin.thumbnail.plugin_name"),
-        description: t("modal.plugin.thumbnail.plugin_description"),
-        icon: "mdi-image-multiple",
-        plugin: "thumbnail",
-        id: 502,
-        parameters: [],
-        optional_parameters: [],
-      },
-    ],
-  },
-  {
     id: 6,
     name: t("modal.plugin.groups.aggregation"),
     children: [
@@ -1010,7 +995,7 @@ const plugins = ref([
             text: t("modal.plugin.kpi_computation.object_tracker_run_id"),
             hint: t("modal.plugin.kpi_computation.object_tracker_run_id_hint"),
             hidden: true,
-            dataTour: "kpi-bytetrack-run",
+            dataTour: "kpi-object-tracker-run",
           },
           {
             field: "select_calibration",
@@ -1117,14 +1102,14 @@ watch(
   () => kpiParams.value.find((p) => p.name === "format")?.value,
   (fmt) => {
     const trackingParam = kpiParams.value.find((p) => p.name === "tracking_data_id");
-    const bytetrackParam = kpiParams.value.find((p) => p.name === "object_tracker_run_id");
+    const objectTrackerRunParam = kpiParams.value.find((p) => p.name === "object_tracker_run_id");
     const calibrationParam = kpiParams.value.find((p) => p.name === "calibration_id");
     if (trackingParam) {
       trackingParam.hidden = fmt === "sportvid";
       trackingParam.format_filter = fmt !== "sportvid" ? fmt : null;
       trackingParam.value = "";
     }
-    if (bytetrackParam) bytetrackParam.hidden = fmt !== "sportvid";
+    if (objectTrackerRunParam) objectTrackerRunParam.hidden = fmt !== "sportvid";
     if (calibrationParam) calibrationParam.hidden = fmt !== "sportvid";
   },
   { immediate: true }
@@ -1284,7 +1269,7 @@ const runPlugin = async (plugin, parameters, optional_parameters) => {
   for (const video of props.videoIds) {
     const video_params = [];
     for (const param of parameters) {
-      if (param.name === "shot_timeline_id" || param.name == "scalar_timeline_id") {
+      if (param.name === "scalar_timeline_id") {
         video_params.push({
           name: param.name,
           value: param.value.timeline_ids[param.value.video_ids.indexOf(video)],

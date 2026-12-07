@@ -27,7 +27,7 @@ export const usePositionDataStore = defineStore(
 
     const positionDataList = ref([]);
     const positionDataId = ref(null);
-    // Source last confirmed in ModalPositionDataSelect ('manual' | 'bytetrack' | 'object_tracker' | null); persisted for restoreFromCache.
+    // Source last confirmed in ModalPositionDataSelect ('manual' | 'object_tracker' | null); persisted for restoreFromCache.
     const positionDataMode = ref(null);
     const isRestoringPosData = ref(false);
 

@@ -14,7 +14,6 @@ export const useVideoUploadStore = defineStore("videoUpload", () => {
     const formData = new FormData();
     formData.append("file", params.video.file);
     formData.append("title", params.video.title);
-    formData.append("analyser", params.analyser);
     formData.append("fieldLength", params.video.fieldLength);
     formData.append("fieldWidth", params.video.fieldWidth);
     formData.append("division", params.video.division);

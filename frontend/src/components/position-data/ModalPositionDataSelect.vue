@@ -303,9 +303,7 @@ const formatLocalDate = (dateString) => {
 const isBallTrackerRun = (pluginRunId) =>
   pluginRunResultStore.forPluginRun(pluginRunId).some((r) => r.name === "bboxes_ball");
 
-// bytetrack is the legacy plugin type object_tracker replaced -- old runs made before the
-// rename are included here too instead of needing their own now-removed tab/picker.
-const TRACKER_TYPES = ["bytetrack", "object_tracker"];
+const TRACKER_TYPES = ["object_tracker"];
 
 const selectedObjectTracker = ref(null);
 const objectTrackerRuns = computed(() => {
@@ -372,8 +370,7 @@ const isButtonDisabled = computed(() => {
 
 const confirmSelection = async (calibrationAssetId, trackerPluginId, positionDataId, areaSize) => {
   // Persisted (position_data.js) so a reload's restoreFromCache knows which
-  // of the two restore paths to take — see there for why bytetrack and
-  // object_tracker don't need to be told apart any further than that.
+  // of the two restore paths to take.
   positionDataStore.positionDataMode = selectedMode.value;
 
   if (selectedMode.value === "object_tracker") {

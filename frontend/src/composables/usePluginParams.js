@@ -454,7 +454,7 @@ export function objectTrackerParams() {
       step: 1,
       name: "fps",
       text: t("modal.plugin.fps"),
-      dataTour: "bytetrack-fps",
+      dataTour: "object-tracker-fps",
     },
   ]);
 
@@ -1308,7 +1308,7 @@ export function kpiComputationParams() {
       text: t("modal.plugin.kpi_computation.object_tracker_run_id"),
       hint: t("modal.plugin.kpi_computation.object_tracker_run_id_hint"),
       hidden: true,
-      dataTour: "kpi-bytetrack-run",
+      dataTour: "kpi-object-tracker-run",
     },
     {
       field: "select_calibration",
@@ -1400,14 +1400,14 @@ export function kpiComputationParams() {
     () => parameters.value.find((p) => p.name === "format")?.value,
     (fmt) => {
       const trackingParam = parameters.value.find((p) => p.name === "tracking_data_id");
-      const bytetrackParam = parameters.value.find((p) => p.name === "object_tracker_run_id");
+      const objectTrackerRunParam = parameters.value.find((p) => p.name === "object_tracker_run_id");
       const calibrationParam = parameters.value.find((p) => p.name === "calibration_id");
       if (trackingParam) {
         trackingParam.hidden = fmt === "sportvid";
         trackingParam.format_filter = fmt !== "sportvid" ? fmt : null;
         trackingParam.value = "";
       }
-      if (bytetrackParam) bytetrackParam.hidden = fmt !== "sportvid";
+      if (objectTrackerRunParam) objectTrackerRunParam.hidden = fmt !== "sportvid";
       if (calibrationParam) calibrationParam.hidden = fmt !== "sportvid";
     },
     { immediate: true }

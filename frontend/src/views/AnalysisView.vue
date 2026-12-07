@@ -142,8 +142,6 @@ import { useTimelineSegmentStore } from "@/stores/timeline_segment";
 import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_annotation";
 import { useShortcutStore } from "@/stores/shortcut";
 import { useAnnotationShortcutStore } from "@/stores/annotation_shortcut";
-import { useClusterTimelineItemStore } from "@/stores/cluster_timeline_item";
-import { useShotStore } from "@/stores/shot";
 import { usePositionDataStore } from "@/stores/position_data";
 import { useVisualizationStore } from "@/stores/visualization";
 import { useEventsStore } from "@/stores/events";
@@ -167,8 +165,6 @@ const timelineSegmentStore = useTimelineSegmentStore();
 const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
 const shortcutStore = useShortcutStore();
 const annotationShortcutStore = useAnnotationShortcutStore();
-const clusterTimelineItemStore = useClusterTimelineItemStore();
-const shotStore = useShotStore();
 const positionDataStore = usePositionDataStore();
 const visualizationStore = useVisualizationStore();
 const eventsStore = useEventsStore();
@@ -247,65 +243,6 @@ onMounted(async () => {
   } finally {
     isLoading.value = false;
   }
-});
-
-const shotsList = computed(() =>
-  shotStore.shotsList.map((e) => ({ text: e.name, value: e.index }))
-);
-const selectedShotsProxy = ref(null);
-const selectedShots = computed({
-  get() {
-    const selectedShots = shotStore.selectedShots;
-    return selectedShotsProxy === null ? selectedShots : selectedShotsProxy;
-  },
-  set(val) {
-    selectedShotsProxy = val;
-    shotStore.setSelectedShots({ shotTimeline: val });
-  },
-});
-
-const faceClusteringList = computed(() =>
-  clusterTimelineItemStore.faceClusteringList.map((e) => ({
-    text: e.name,
-    value: e.index,
-  }))
-);
-const faceClusters = computed(() => clusterTimelineItemStore.latestFaceClustering());
-const selectedFaceClusteringProxy = ref(null);
-const selectedFaceClustering = computed({
-  get() {
-    const selectedFaceClustering = clusterTimelineItemStore.selectedFaceClustering;
-    return selectedFaceClusteringProxy === null
-      ? selectedFaceClustering
-      : selectedFaceClusteringProxy;
-  },
-  set(val) {
-    selectedFaceClusteringProxy = val;
-    clusterTimelineItemStore.setSelectedFaceClustering({ pluginRunId: val });
-  },
-});
-
-const placeClusteringList = computed(() =>
-  clusterTimelineItemStore.placeClusteringList.map((e) => ({
-    text: e.name,
-    value: e.index,
-  }))
-);
-const placeClusters = computed(() => clusterTimelineItemStore.latestPlaceClustering());
-const selectedPlaceClusteringProxy = ref(null);
-const selectedPlaceClustering = computed({
-  get() {
-    const selectedPlaceClustering = clusterTimelineItemStore.selectedPlaceClustering;
-    return selectedPlaceClusteringProxy === null
-      ? selectedPlaceClustering
-      : selectedPlaceClusteringProxy;
-  },
-  set(val) {
-    selectedPlaceClusteringProxy = val;
-    clusterTimelineItemStore.setSelectedPlaceClustering({
-      pluginRunId: val,
-    });
-  },
 });
 
 // Plugin run updates (status, progress, freshly loaded results) arrive over the live

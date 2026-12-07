@@ -6,7 +6,6 @@ import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_ann
 import { useAnnotationCategoryStore } from "@/stores/annotation_category";
 import { useAnnotationStore } from "@/stores/annotation";
 import { useTimelineStore } from "@/stores/timeline";
-import { useShotStore } from "@/stores/shot";
 import { usePlayerStore } from "@/stores/player";
 
 export const useTimelineSegmentStore = () => {

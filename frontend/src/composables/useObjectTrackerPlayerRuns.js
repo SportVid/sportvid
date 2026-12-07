@@ -3,7 +3,7 @@ import { usePlayerStore } from "@/stores/player";
 import { usePluginRunStore } from "@/stores/plugin_run";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
 
-// Finished player-tracking object_tracker (or legacy bytetrack) runs of the current video, no "bboxes_ball" runs.
+// Finished player-tracking object_tracker runs of the current video, no "bboxes_ball" runs.
 // Same check as usePositionDataStatus.js's isBallTrackerRun; keep them in sync.
 const formatLocalDate = (dateString) => {
   if (!dateString) return "";
@@ -28,7 +28,7 @@ export function useObjectTrackerPlayerRuns() {
   const objectTrackerPlayerRuns = computed(() => {
     return pluginRunStore
       .forVideo(playerStore.videoId)
-      .filter((e) => ["bytetrack", "object_tracker"].includes(e.type) && e.status === "DONE")
+      .filter((e) => e.type === "object_tracker" && e.status === "DONE")
       .map((e) => ({ id: e.id, name: formatLocalDate(e.date) }))
       .filter((e) => !isBallTrackerRun(e.id));
   });
