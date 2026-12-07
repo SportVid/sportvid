@@ -695,6 +695,8 @@
         "field_width": "Field width [m]",
         "field_warning": "If no dimensions are specified, default dimensions of {defaultLength}x{defaultWidth} m are used. This may affect the accuracy of the analysis.",
         "field_warning_no_sport": "Please select a sport first so that the correct default field dimensions can be applied.",
+        "not_specified": "Not specified",
+        "metadata_hint": "Fields left unspecified won't be stored in the video's metadata, so the video can't be filtered or searched by them later.",
         "divisions": {
           "liga_1": "League 1",
           "liga_2": "League 2",

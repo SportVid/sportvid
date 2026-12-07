@@ -136,7 +136,9 @@
               <v-col cols="5">
                 <v-select
                   v-model="video.currentPosition"
-                  :items="positions"
+                  :items="positionOptions"
+                  item-title="title"
+                  item-value="value"
                   :label="$t('modal.video.upload.position')"
                   density="compact"
                   variant="outlined"
@@ -149,6 +151,8 @@
                 <v-select
                   v-model="video.totalNumberofTeams"
                   :items="totalTeamsOptions"
+                  item-title="title"
+                  item-value="value"
                   :label="$t('modal.video.upload.total_teams')"
                   density="compact"
                   variant="outlined"
@@ -165,6 +169,19 @@
               density="compact"
               variant="outlined"
             />
+
+            <v-alert
+              v-if="hasUnspecifiedMetadata"
+              type="warning"
+              density="compact"
+              border="start"
+              variant="tonal"
+              icon="mdi-alert-circle-outline"
+              class="mt-n2 mb-4"
+              style="font-size: 0.8rem"
+            >
+              {{ $t("modal.video.upload.metadata_hint") }}
+            </v-alert>
 
             <v-divider class="mb-6 mx-16" />
 
@@ -247,16 +264,23 @@ const { t } = useI18n();
 // keep in sync with VIDEO_EXTENSIONS in backend/utils/upload.py
 const VIDEO_EXTENSIONS = [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".mts", ".m2ts", ".ogv"];
 
+// "Keine Angabe" option; the upload store leaves these fields out so they are stored as null
+const NOT_SPECIFIED = "none";
+const notSpecifiedOption = computed(() => ({
+  title: t("modal.video.upload.not_specified"),
+  value: NOT_SPECIFIED,
+}));
+
 const video = ref({
   title: null,
   file: null,
   sport: null,
   fieldLength: null,
   fieldWidth: null,
-  division: null,
-  currentPosition: null,
-  totalNumberofTeams: null,
-  ageGroup: null,
+  division: NOT_SPECIFIED,
+  currentPosition: NOT_SPECIFIED,
+  totalNumberofTeams: NOT_SPECIFIED,
+  ageGroup: NOT_SPECIFIED,
 });
 
 const sportOptions = computed(() =>
@@ -289,26 +313,38 @@ watch(
 );
 
 const DIVISION_KEYS = ["liga_1", "liga_2", "liga_3", "liga_4", "liga_5", "liga_6", "liga_7", "liga_8", "liga_9", "liga_10", "other"];
-const divisions = computed(() =>
-  DIVISION_KEYS.map((key) => ({ title: t(`modal.video.upload.divisions.${key}`), value: key }))
-);
-const positions = ref(Array.from({ length: 20 }, (_, i) => String(i + 1)));
+const divisions = computed(() => [
+  notSpecifiedOption.value,
+  ...DIVISION_KEYS.map((key) => ({ title: t(`modal.video.upload.divisions.${key}`), value: key })),
+]);
+const positions = Array.from({ length: 20 }, (_, i) => String(i + 1));
+const positionOptions = computed(() => [
+  notSpecifiedOption.value,
+  ...positions.map((p) => ({ title: p, value: p })),
+]);
 const totalTeamsOptions = computed(() => {
   const pos = Number(video.value.currentPosition);
-  if (!pos || pos < 1) return positions.value;
-  return positions.value.filter((p) => Number(p) >= pos);
+  const valid = pos >= 1 ? positions.filter((p) => Number(p) >= pos) : positions;
+  return [notSpecifiedOption.value, ...valid.map((p) => ({ title: p, value: p }))];
 });
 watch(
   () => video.value.currentPosition,
   (pos) => {
-    if (pos && video.value.totalNumberofTeams && Number(video.value.totalNumberofTeams) < Number(pos)) {
+    const total = Number(video.value.totalNumberofTeams);
+    if (Number(pos) >= 1 && total >= 1 && total < Number(pos)) {
       video.value.totalNumberofTeams = pos;
     }
   }
 );
 const AGE_GROUP_KEYS = ["men", "u19_male", "u17_male", "women", "u19_female", "u17_female", "other"];
-const ageGroups = computed(() =>
-  AGE_GROUP_KEYS.map((key) => ({ title: t(`modal.video.upload.age_groups.${key}`), value: key }))
+const ageGroups = computed(() => [
+  notSpecifiedOption.value,
+  ...AGE_GROUP_KEYS.map((key) => ({ title: t(`modal.video.upload.age_groups.${key}`), value: key })),
+]);
+const hasUnspecifiedMetadata = computed(() =>
+  ["division", "currentPosition", "totalNumberofTeams", "ageGroup"].some(
+    (key) => !video.value[key] || video.value[key] === NOT_SPECIFIED
+  )
 );
 
 const isUploading = computed(() => videoUploadStore.isUploading);
@@ -335,11 +371,7 @@ const disabled = computed(() => {
     uploadingProgress.value !== 0 ||
     !v.title ||
     !v.file ||
-    !v.sport ||
-    !v.division ||
-    !v.currentPosition ||
-    !v.totalNumberofTeams ||
-    !v.ageGroup
+    !v.sport
   );
 });
 

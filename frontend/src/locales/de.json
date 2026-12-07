@@ -540,6 +540,8 @@
         "field_width": "Feldbreite [m]",
         "field_warning": "Wenn keine Abmessungen angegeben werden, werden die Standardabmessungen von {defaultLength}x{defaultWidth} m verwendet. Dies kann die Genauigkeit der Analyse beeinflussen.",
         "field_warning_no_sport": "Bitte wähle zuerst eine Sportart aus, damit die korrekten Standard-Feldmaße angewendet werden können.",
+        "not_specified": "Keine Angabe",
+        "metadata_hint": "Felder ohne Angabe werden nicht in die Metadaten des Videos übernommen. Danach kann später nicht gefiltert oder gesucht werden.",
         "divisions": {
           "liga_1": "Liga 1",
           "liga_2": "Liga 2",

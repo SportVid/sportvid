@@ -16,10 +16,13 @@ export const useVideoUploadStore = defineStore("videoUpload", () => {
     formData.append("title", params.video.title);
     formData.append("fieldLength", params.video.fieldLength);
     formData.append("fieldWidth", params.video.fieldWidth);
-    formData.append("division", params.video.division);
-    formData.append("currentPosition", params.video.currentPosition);
-    formData.append("totalNumberofTeams", params.video.totalNumberofTeams);
-    formData.append("ageGroup", params.video.ageGroup);
+    // optional metadata: "none" (= not specified) or empty is left out, so the backend stores null
+    ["division", "currentPosition", "totalNumberofTeams", "ageGroup"].forEach((key) => {
+      const value = params.video[key];
+      if (value !== null && value !== undefined && value !== "" && value !== "none") {
+        formData.append(key, value);
+      }
+    });
     formData.append("sport", params.video.sport);
 
     start();
