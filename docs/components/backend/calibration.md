@@ -85,6 +85,8 @@ Points that can't be mapped come back as NaN: beyond the lens's valid range, beh
 
 Every box's foot point goes through the calibration asset's active homography onto the pitch (the video's `field_length` × `field_width`, 105 × 68 m if unset). A track is off the pitch when at least `min_outside_fraction` of its foot points lie more than `margin_m` outside the touch / goal lines, so a player who leaves the pitch for a throw-in stays a player. Foot points are undistorted with the calibration's lens snapshot when the homography was fitted on undistorted points, as in `kpi_computation`; one beyond the lens model's valid range (NaN) counts neither way. The ball, untracked detections and the referees are not judged.
 
+A `pitch_limiter` (at least 3 clicks on the pitch model, or on the video with `pitch_limiter_space: "video"`) replaces the touch / goal lines by the convex hull of the clicks (play area), and `margin_m` applies to the hull's edges. Video clicks are undistorted and projected like the foot points; a click outside the frame, above the horizon or far off the pitch fails the run (`pitch_limiter_not_on_pitch`), as do clicks spanning less than `MIN_PLAY_AREA_M2` (`invalid_pitch_limiter`).
+
 The result is a tracklets result (`"bboxes"`, `BBOXES`) of this run in the `object_tracker` format; `team_clustering` takes this run as its `object_tracker_id` and skips the bystander tracks.
 
 ## Open TODOs
