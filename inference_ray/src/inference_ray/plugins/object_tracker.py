@@ -306,7 +306,7 @@ class ObjectTracker(
         )
 
         track_embeddings = None
-        exported = self.tracker.exported_embeddings() if self.tracker else None
+        exported = tracker.exported_embeddings() if tracker else None
         if exported:
             model_name, per_track = exported
             written = {int(r[0]) for rows in tracklets.values() for r in rows if int(r[0]) != BALL_ID}
