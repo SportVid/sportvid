@@ -68,6 +68,8 @@ urlpatterns = [
         views.PluginRunList.as_view(), name="plugin_run_list"),
     path("plugin/run/delete",
         views.PluginRunDelete.as_view(), name="plugin_run_delete"),
+    path("plugin/run/restart",
+        views.PluginRunRestart.as_view(), name="plugin_run_restart"),
     path("plugin/run/result/list",
         views.PluginRunResultList.as_view(), name="plugin_run_list"),
     path("plugin/run/result/kpi/chunk",

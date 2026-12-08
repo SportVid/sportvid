@@ -1,6 +1,8 @@
 import logging
 import os
 import re
+import threading
+import time
 from typing import Dict, List, Any, Type, Callable
 
 import importlib
@@ -32,6 +34,14 @@ class PluginJobError(Exception):
         super().__init__(f"{type}: {message}")
         self.type = type
         self.message = message
+
+
+class PluginCancelled(BaseException):
+    """Raised inside a plugin's call() at a progress report once its job was cancelled (CancelCheck).
+
+    A BaseException, like asyncio.CancelledError, so `except Exception` in plugin code does not
+    swallow it; `with` blocks and `finally` still run.
+    """
 
 
 def convert_name(name):
@@ -74,6 +84,43 @@ class ValkeyProgressCallback(AnalyserPluginCallback):
             publish_progress(self._job_id, progress)
         except Exception:
             logging.debug("ValkeyProgressCallback publish failed", exc_info=True)
+
+
+class CancelCheck(AnalyserPluginCallback):
+    """Stops a running plugin at its next progress report once its job is cancelled.
+
+    Cancelled means `event` is set (the Ray Serve request was cancelled, e.g. the client
+    disconnected) or the analyser set the job's cancel flag in valkey (abort_plugin). Valkey is
+    asked at most every `interval` seconds; plugins report progress at most once a second, so a
+    cancelled plugin stops within about two seconds of its next report.
+    """
+
+    def __init__(self, job_id, event: threading.Event = None, interval: float = 1.0, clock=time.monotonic) -> None:
+        self.job_id = job_id
+        self.event = event if event is not None else threading.Event()
+        self._interval = interval
+        self._clock = clock
+        self._last_checked = None
+
+    def cancelled(self) -> bool:
+        if self.event.is_set():
+            return True
+        if not self.job_id:
+            return False
+        now = self._clock()
+        if self._last_checked is not None and now - self._last_checked < self._interval:
+            return False
+        self._last_checked = now
+        from utils.progress_channel import cancel_requested
+
+        if cancel_requested(self.job_id):
+            self.event.set()
+            return True
+        return False
+
+    def update(self, **kwargs):
+        if self.cancelled():
+            raise PluginCancelled(f"job {self.job_id} was cancelled")
 
 
 class AnalyserPlugin(Plugin):
@@ -263,7 +310,8 @@ class AnalyserPluginManager(Manager):
 
         plugin_to_run = plugins[plugin]
 
-        # ``session`` lets abort_plugin() close this call from another thread (analyser/server.py).
+        # ``session``: the job's HTTP session (analyser/server.py); a cancelled job's call returns when the
+        # Ray deployment answers "cancelled" (CancelCheck).
         http = session if session is not None else requests
 
         # logging.info(f"{self.base_url}{plugin_to_run['route']}", flush=True)

@@ -24,6 +24,8 @@ ERROR_STATUS = {
     **dict.fromkeys(["not_authenticated", "user_auth", "invalid_credentials"], 401),
     **dict.fromkeys(["not_authorized", "not_approved"], 403),
     **dict.fromkeys(["not_exist", "not_found", "video_not_found", "file_not_found"], 404),
+    # the request is valid, but the object's state does not allow it
+    **dict.fromkeys(["not_restartable", "restart_needs_uploads", "run_has_dependents", "run_finished"], 409),
     **dict.fromkeys(["file_too_large", "quota_exceeded"], 413),
     **dict.fromkeys([
         "internal_error", "database_error", "dataload", "data_load", "downloading_error",

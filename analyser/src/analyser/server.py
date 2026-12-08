@@ -28,7 +28,7 @@ from data import DataManager
 from utils.cache import get_hash_for_plugin
 from utils.cache import CacheManager
 from utils.model_paths import model_fingerprints
-from utils.progress_channel import read_progress, clear_progress
+from utils.progress_channel import read_progress, clear_progress, request_cancel
 
 
 class AnalyserCacheWrapper:
@@ -175,7 +175,8 @@ def run_plugin(args):
 
         callbacks = [AnalyserProgressCallback(shared)]
 
-        # A per-run HTTP session that abort_plugin() can close from another thread.
+        # A per-run HTTP session. abort_plugin() closes it, but that only drops idle connections: the call
+        # in flight returns when the Ray deployment answers "cancelled" (the job's cancel flag, CancelCheck).
         import requests
         session = requests.Session()
         if session_holder is not None:
@@ -374,7 +375,11 @@ class Commune(analyser_pb2_grpc.AnalyserServicer):
             logging.info(f"[Analyser] job {job_id} cancelled before it started")
             return analyser_pb2.AbortPluginResponse(success=True)
 
-        # Closing the run's HTTP session unblocks the Ray call and cancels the Ray Serve request (docs/components/analyser.md, Cancellation).
+        # The Ray deployment stops the plugin at its next progress report once the job's cancel flag is set,
+        # and answers "cancelled"; that ends the worker's blocked call (docs/components/analyser.md, Cancellation).
+        # Closing the session does not interrupt the request in flight (requests only closes idle connections).
+        if not request_cancel(job_id):
+            logging.warning("[Analyser] job %s: cancel flag not set, the Ray plugin runs to its end", job_id)
         session = (session_holder or {}).get("session")
         if session is not None:
             try:
