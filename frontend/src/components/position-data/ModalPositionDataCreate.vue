@@ -87,6 +87,27 @@
               density="compact"
               data-tour="posdata-create-ball-tracking"
             />
+            <!-- Pitch filter on the player tracking, before Team Assignment / Re-ID (they then read the
+                 filtered run): tracks outside the play area become bystanders. Whole pitch by default. -->
+            <div class="d-flex align-center" data-tour="posdata-create-pitch-filter">
+              <v-checkbox
+                v-model="pitchFilter"
+                :label="$t('position_data.generate.pitch_filter')"
+                hide-details
+                density="compact"
+              />
+              <v-tooltip location="top">
+                <template #activator="{ props: tooltipProps }">
+                  <v-icon
+                    v-bind="tooltipProps"
+                    icon="mdi-information-outline"
+                    size="small"
+                    class="text-grey ml-1"
+                  />
+                </template>
+                {{ $t("position_data.generate.pitch_filter_hint") }}
+              </v-tooltip>
+            </div>
             <div class="d-flex align-center">
               <v-checkbox
                 v-model="teamAssignment"
@@ -130,37 +151,15 @@
           </v-col>
         </v-row>
 
-        <v-divider class="my-6" />
-
-        <!-- Pitch filter on the player tracking, before Team Assignment / Re-ID (they then read the filtered
-             run): tracks outside the play area become bystanders. Whole pitch by default. -->
-        <div class="mx-2" data-tour="posdata-create-pitch-filter">
-          <div class="d-flex align-center">
-            <v-checkbox
-              v-model="pitchFilter"
-              :label="$t('position_data.generate.pitch_filter')"
-              hide-details
-              density="compact"
-            />
-            <v-tooltip location="top">
-              <template #activator="{ props: tooltipProps }">
-                <v-icon
-                  v-bind="tooltipProps"
-                  icon="mdi-information-outline"
-                  size="small"
-                  class="text-grey ml-1"
-                />
-              </template>
-              {{ $t("position_data.generate.pitch_filter_hint") }}
-            </v-tooltip>
-          </div>
+        <!-- Play area of the pitch filter, only while it is ticked above. -->
+        <template v-if="pitchFilter">
+          <v-divider class="my-6" />
           <PlayAreaEditor
-            v-if="pitchFilter"
             v-model="playArea"
             :calibrationId="calibrationId || null"
-            class="mt-2"
+            class="mx-2"
           />
-        </div>
+        </template>
 
         <v-row class="mt-4">
           <v-spacer />
@@ -295,7 +294,7 @@ const teamClusteringParamsObj = teamClusteringParams();
 const osnetReidParamsObj = osnetReidParams();
 const pitchFilterParamsObj = pitchFilterParams();
 
-const pitchFilter = ref(true);
+const pitchFilter = ref(false);
 const playArea = ref(defaultPlayArea());
 
 const submitObjectTracker = (params) =>

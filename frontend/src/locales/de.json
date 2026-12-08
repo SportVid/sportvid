@@ -245,7 +245,7 @@
       "new_run": "Neuer Lauf",
       "waits_for_player_tracking": "Startet automatisch, sobald das Spieler-Tracking abgeschlossen ist.",
       "pitch_filter": "Spielfeld-Filter",
-      "pitch_filter_hint": "Läuft nach dem Player Tracking und der Kalibrierung, vor Team-Zuordnung und Re-ID: Tracks außerhalb der Spielfläche werden zu Zuschauern."
+      "pitch_filter_hint": "Startet automatisch, sobald Spieler-Tracking und Kalibrierung abgeschlossen sind. Tracks außerhalb der Spielfläche werden zu Zuschauern."
     },
     "display_settings": {
       "title": "Anzeigeeinstellungen",

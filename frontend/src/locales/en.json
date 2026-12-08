@@ -288,7 +288,7 @@
       "new_run": "New run",
       "waits_for_player_tracking": "Starts automatically once Player Tracking has finished.",
       "pitch_filter": "Pitch Filter",
-      "pitch_filter_hint": "Runs after player tracking and the calibration, before Team Assignment and Re-ID: tracks outside the play area become bystanders."
+      "pitch_filter_hint": "Starts automatically once Player Tracking and the calibration have finished. Tracks outside the play area become bystanders."
     },
     "display_settings": {
       "title": "Display Settings",
