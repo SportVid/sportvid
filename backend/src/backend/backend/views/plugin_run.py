@@ -9,17 +9,16 @@ from django.http import JsonResponse
 from rest_framework import serializers
 
 
-from backend.models import Video, PluginRun, TrackingData, CalibrationAssets
+from backend.models import Video, PluginRun
 from backend.permissions import readable, unreadable_references, writable
 from backend.plugin_catalogue import is_available
-from backend.utils.storage import release_used_storage
 from backend.plugin_manager import PluginManager
 from backend.plugin_uploads import new_upload_dir
 from backend.utils import download_file
-from backend.utils.cancellation import active_plugin_runs, cancel_plugin_runs
+from backend.plugin_run_actions import RestartRefused, delete_plugin_runs, restart_plugin_run
 
 from backend.serializers import PluginRunRequestSerializer
-from backend.utils.api import ApiView, query_flag
+from backend.utils.api import ApiView, error_response, query_flag
 
 logger = logging.getLogger(__name__)
 
@@ -160,50 +159,52 @@ class PluginRunDelete(ApiView):
                 # admins may delete any user's runs by id
                 runs = writable(PluginRun, request.user).filter(id__in=plugin_list)
             
-            # Deleting a posdata_convert run deletes its uploaded TrackingData, and with it the kpi_computation runs on it.
-            tracking_data_ids = list(
-                runs.filter(type="posdata_convert", tracking_data__isnull=False)
-                .values_list("tracking_data_id", flat=True)
-            )
-            # Read before the delete. The runs derived from a deleted upload (kpi_computation) go with it.
-            active_runs = active_plugin_runs(
-                PluginRun.objects.filter(id__in=runs.values("id"))
-                | PluginRun.objects.filter(tracking_data_id__in=tracking_data_ids)
-            )
-            cascaded_deleted = 0
-            if tracking_data_ids:
-                tdata_qs = TrackingData.objects.filter(id__in=tracking_data_ids).select_related("owner")
-                # release the storage of each file's owner (an admin may delete other users' runs)
-                size_by_owner = {}
-                for t in tdata_qs:
-                    owner, size = size_by_owner.get(t.owner_id, (t.owner, 0))
-                    size_by_owner[t.owner_id] = (owner, size + t.file_size + (t.meta_file_size if t.meta_file else 0))
-                cascaded_deleted, _ = tdata_qs.delete()
-                if cascaded_deleted:
-                    for owner, size in size_by_owner.values():
-                        release_used_storage(owner, size)
+            deleted = delete_plugin_runs(runs, reason="user_delete")
 
-            # The runs' calibrations go with them (Calibration.plugin_run cascades). An asset whose active calibration
-            # was among them falls back to its newest remaining one, so it keeps an active calibration if it has any.
-            affected_asset_ids = list(
-                CalibrationAssets.objects.filter(active_calibration__plugin_run__in=runs).values_list("id", flat=True)
-            )
-
-            response, _ = runs.delete()
-
-            for asset in CalibrationAssets.objects.filter(id__in=affected_asset_ids):
-                newest = asset.calibrations.first()  # Calibration is ordered by -date
-                if newest is not None:
-                    asset.apply_calibration(newest)
-
-            # After the delete, like video/delete: a task that misses the cancel finds its run gone.
-            # Revokes the queued Celery tasks and tells the running ones' watchers to abort their analyser job.
-            cancel_plugin_runs(active_runs, reason="user_delete")
-
-            return JsonResponse({"status": "ok", "deleted_items": response + cascaded_deleted})
+            return JsonResponse({"status": "ok", "deleted_items": deleted})
         except Exception:
             logger.exception("Failed to delete PluginRun")
             return JsonResponse({"status": "error"})
+
+
+class PluginRunRestart(ApiView):
+    """Stop a run and start its plugin again with adjusted parameters (docs/components/backend/plugin-runs.md, Restart).
+
+    Body: {"plugin_run_id", "parameters"?}; without "parameters" the run's submitted ones are reused.
+    Answers like plugin/run/new, plus "replaced_plugin_run_id".
+    """
+
+    legacy_errors = False
+
+    def post(self, request):
+        parameters = request.data.get("parameters")
+        if parameters is not None and not isinstance(parameters, dict):
+            return error_response("validation_error", errors={"parameters": ["parameters must be an object"]})
+
+        run = writable(PluginRun, request.user).filter(id=_uuid_or_none(request.data.get("plugin_run_id"))).first()
+        if run is None:
+            return error_response("not_exist")
+
+        try:
+            result = restart_plugin_run(run, request.user, parameters)
+        except RestartRefused as refused:
+            return error_response(refused.type, **refused.fields)
+        except serializers.ValidationError as e:
+            return error_response("validation_error", errors=e.detail)
+
+        return JsonResponse({
+            "status": "ok",
+            "plugin_run_id": result["plugin_run_id"],
+            "entry": result.get("entry"),
+            "replaced_plugin_run_id": run.id.hex,
+        })
+
+
+def _uuid_or_none(value):
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None
 
 
 class PluginRunList(ApiView):

@@ -344,6 +344,8 @@ class PluginRun(models.Model):
             "eta_seconds": self.eta_seconds,
             "status": self.STATUS[self.status],
             "parameters": self.parameters,
+            # what the run was submitted with; plugin/run/restart reuses it, a run form can be prefilled from it
+            "request_parameters": self.request_parameters,
             "provenance": self.provenance,
             "failure_reason": self.failure_reason,
             "outcome": self.outcome,
