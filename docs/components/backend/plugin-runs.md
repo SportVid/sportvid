@@ -16,6 +16,8 @@ A run can be deleted at any point while its task runs; the missing row is the si
 
 - A run deleted while its task was queued: Celery still starts the already-dispatched task; instead of failing with `DoesNotExist`, the task exits without starting analyser work.
 - `_save_run()`: a plain `save()` of a deleted row inserts it again, so the user's delete would be undone by the task's final status write. It writes the same fields with a queryset `.update()`, which skips `post_save`, so the live event is sent there. `task_id` is left out: the task may have read the run before `PluginManager.run` stored it, and writing back None would leave a later delete nothing to revoke.
+- The tasks' own `plugin_run.save()` calls (progress, `source_plugin_run`, `calibration_asset`): `PluginRun.save()` forces an UPDATE for a stored run, so on a deleted one it raises `DatabaseError` instead of inserting it again; `run_plugin` finds the row gone and logs `plugin_run.deleted_while_running`. Before, the deleted run came back and was then marked ERROR (`internal_error`).
+- `_mark_running()` / `_mark_waiting()` send their live event only when the row was still there, so a run deleted as it starts doesn't reappear in the browser.
 
 ### Waiting for the upload's conversion
 

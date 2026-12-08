@@ -75,7 +75,8 @@
     "run_plugins": "Plugins ausführen",
     "upload_video": "Neues Video hochladen",
     "exit": "Beenden",
-    "cancel_and_delete": "Abbrechen & Löschen"
+    "cancel_and_delete": "Abbrechen & Löschen",
+    "restart_plugin": "Neu starten"
   },
   "field": {
     "required": "Dieses Feld ist erforderlich."
@@ -711,7 +712,29 @@
         "lens_solver_failed": "Für dieses Video konnte keine Linse bestimmt werden.",
         "calibration_not_computed": "Die Kalibrierung ist noch nicht berechnet; bitte erst eine Kalibrierung darauf ausführen.",
         "pitch_limiter_not_on_pitch": "Ein Punkt der Spielfläche liegt nicht auf dem Spielfeld (außerhalb des Bildes, über dem Horizont oder weit neben dem Feld).",
-        "invalid_pitch_limiter": "Die Spielfläche braucht mindestens 3 Punkte, die nicht auf einer Linie liegen."
+        "invalid_pitch_limiter": "Die Spielfläche braucht mindestens 3 Punkte, die nicht auf einer Linie liegen.",
+        "interrupted": "Der Run wurde durch einen Neustart des Servers unterbrochen und nicht erneut gestartet.",
+        "analyser_missing_output": "Die Analyse wurde beendet, ohne alle Ergebnisse zu liefern.",
+        "analyser_error": "Die Analyse ist fehlgeschlagen.",
+        "analyser_plugin_failed": "Die Analyse ist auf dem Inferenz-Server fehlgeschlagen.",
+        "analyser_input_not_found": "Eine Eingabe der Analyse fehlte auf dem Inferenz-Server.",
+        "analyser_plugin_not_deployed": "Die Analyse läuft nicht auf dem Inferenz-Server.",
+        "analyser_inference_unreachable": "Der Inferenz-Server war nicht erreichbar.",
+        "analyser_inference_timeout": "Der Inferenz-Server hat nicht rechtzeitig geantwortet.",
+        "analyser_invalid_response": "Der Inferenz-Server hat eine ungültige Antwort gesendet.",
+        "analyser_cancelled": "Die Analyse wurde abgebrochen.",
+        "analyser_job_lost": "Der Analyser hat den Auftrag verloren, vermutlich wegen eines Neustarts.",
+        "analyser_internal_error": "Der Analyser ist fehlgeschlagen.",
+        "not_requeued": {
+          "interrupted_again": "Er war schon einmal unterbrochen worden.",
+          "uploaded_files": "Seine hochgeladenen Dateien sind nicht mehr vorhanden.",
+          "has_results": "Er hatte bereits Ergebnisse gespeichert.",
+          "too_old": "Die Unterbrechung liegt zu lange zurück.",
+          "owner_missing": "Der Besitzer des Videos existiert nicht mehr.",
+          "unknown_plugin": "Das Plugin existiert nicht mehr.",
+          "parameters_invalid": "Seine Parameter sind nicht mehr gültig.",
+          "no_request_parameters": "Seine Parameter wurden nicht gespeichert."
+        }
       },
       "outcome": {
         "reason": "Grund: {reason}",
@@ -931,7 +954,8 @@
         "action_hint": "Als Zuschauer markieren (bleiben sichtbar und korrigierbar) oder ganz entfernen.",
         "action_bystander": "Als Zuschauer markieren",
         "action_remove": "Entfernen"
-      }
+      },
+      "restart_hint": "Der neue Run ersetzt diesen: Sobald er in der Warteschlange ist, wird der bisherige Run mit seinen Ergebnissen und allem, was daraus berechnet wurde, gelöscht."
     },
     "shortcut": {
       "title": "Kurzbefehle",
@@ -1019,6 +1043,19 @@
           "selected": "Ausgewählte Plugin-Läufe erfolgreich gelöscht"
         },
         "confirm": "Plugin-Läufe löschen? Dies kann nicht rückgängig gemacht werden."
+      },
+      "run": {
+        "delete_confirm": "Diesen Run und seine Ergebnisse löschen? Daraus berechnete Ergebnisse werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.",
+        "method": "Methode",
+        "parameters": "Parameter",
+        "no_parameters": "Für diesen Run wurden keine Parameter gespeichert.",
+        "yes": "ja",
+        "no": "nein",
+        "points": "{n} Punkte ({space})",
+        "entries": "{n} Einträge",
+        "file": "Datei",
+        "parameters_more": "Alle {n} Parameter anzeigen",
+        "parameters_less": "Weniger anzeigen"
       }
     },
     "calibration_asset": {

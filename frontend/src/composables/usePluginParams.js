@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePositionDataStore } from "@/stores/position_data";
 import { usePluginRunStore } from "@/stores/plugin_run";
@@ -6,7 +6,13 @@ import { useUserStore } from "@/stores/user";
 import { usePlayerStore } from "@/stores/player";
 import { useLensProfileStore } from "@/stores/lens_profile";
 import { useVideoStore } from "@/stores/video";
-import { defaultPlayArea, isPlayAreaValid, playAreaParameters } from "@/plugins/play_area";
+import {
+  MIN_PLAY_AREA_POINTS,
+  PLAY_AREA_CUSTOM,
+  defaultPlayArea,
+  isPlayAreaValid,
+  playAreaParameters,
+} from "@/plugins/play_area";
 
 // `simpleHidden`: hidden in simple mode, still submitted with its value (unlike `hidden`) (docs/components/frontend/plugin-forms.md, Experience modes).
 function hideInSimpleMode(parameters, names) {
@@ -1532,4 +1538,69 @@ export function submitPlugin(plugin, parameters, videoId) {
   }
 
   return pluginRunStore.submit({ plugin, parameters: mappedParameters, videoId });
+}
+
+// The forms a run can be started again with from the status list (ModalStatus' restart), by run type; `texts` is
+// the modal.plugin.<texts>.{plugin_name, plugin_description} the dialog shows. Types without a form here (uploads,
+// the batch dialog's plugins) can't be restarted there.
+export const PLUGIN_FORMS = {
+  object_tracker: { factory: objectTrackerParams, texts: "object_tracker" },
+  calibration_static_dlt: { factory: calibrationParams, texts: "calibration" },
+  calibration_lens_solve: { factory: calibrationParams, texts: "calibration" },
+  pitch_filter: { factory: pitchFilterParams, texts: "pitch_filter" },
+  team_clustering: { factory: teamClusteringParams, texts: "team_clustering" },
+  osnet_reid: { factory: osnetReidParams, texts: "osnet_reid" },
+  kpi_computation: { factory: kpiComputationParams, texts: "kpi_computation" },
+};
+
+// The form value a field had in a submission (the inverse of submitPlugin), undefined if it wasn't in it.
+function submittedValue(values, p) {
+  if (p.field === "play_area") {
+    const points = values.pitch_limiter;
+    if (!Array.isArray(points) || points.length < MIN_PLAY_AREA_POINTS) return defaultPlayArea();
+    const space = values.pitch_limiter_space || "pitch";
+    return {
+      preset: PLAY_AREA_CUSTOM,
+      points: points.map((pt) => ({ x: pt.x ?? pt[0], y: pt.y ?? pt[1], space })),
+      pitchPoints: [],
+    };
+  }
+  if (p.group) {
+    const group = values[p.group];
+    if (!group || typeof group !== "object") return undefined;
+    return p.subgroup ? group[p.subgroup]?.[p.subname ?? p.name] : group[p.name];
+  }
+  return values[p.name];
+}
+
+// object_tracker sends no tracking_target, only the detector's classes for it (see submitPlugin).
+function submittedTrackingTarget(values) {
+  const detector = values.detector;
+  if (!detector) return undefined;
+  if (!PLAYER_TARGET_DETECTORS.includes(detector)) return "ball";
+  const ballClasses = OBJECT_TRACKER_CLASSES_BY_TARGET.ball[detector];
+  const classes = values.detector_params?.classes;
+  return ballClasses && JSON.stringify(classes) === JSON.stringify(ballClasses) ? "ball" : "player";
+}
+
+// Fills a form (the lists a params factory returned) with the parameters a run was submitted with, for starting
+// it again. Twice: the factories' watchers reset dependent fields when e.g. the detector or the KPI format
+// changes, so the second pass, after they have run, puts the run's own values back. Uploaded files and
+// `uiOnly` fields (the lens profile, a property of the video) are not restored.
+export async function applySubmittedParameters({ parameters, optionalParameters }, values, plugin) {
+  if (!values) return;
+  const fill = () => {
+    for (const p of [...parameters.value, ...(optionalParameters?.value ?? [])]) {
+      if (p.uiOnly || "file" in p) continue;
+      const value =
+        plugin === "object_tracker" && p.name === "tracking_target"
+          ? submittedTrackingTarget(values)
+          : submittedValue(values, p);
+      if (value !== undefined && value !== null) p.value = value;
+    }
+  };
+  fill();
+  await nextTick();
+  await nextTick();
+  fill();
 }

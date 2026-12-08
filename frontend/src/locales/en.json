@@ -89,7 +89,8 @@
     "admin_panel": "Admin Panel",
     "exit": "Exit",
     "add": "Add",
-    "cancel_and_delete": "Cancel & Delete"
+    "cancel_and_delete": "Cancel & Delete",
+    "restart_plugin": "Restart"
   },
   "field": {
     "required": "This field is required."
@@ -847,7 +848,29 @@
         "lens_solver_failed": "No lens could be fitted to this video.",
         "calibration_not_computed": "The calibration has not been computed yet; run a calibration on it first.",
         "pitch_limiter_not_on_pitch": "A point of the play area is not on the pitch (outside the frame, above the horizon or far off the pitch).",
-        "invalid_pitch_limiter": "The play area needs at least 3 points that are not on one line."
+        "invalid_pitch_limiter": "The play area needs at least 3 points that are not on one line.",
+        "interrupted": "The run was interrupted by a server restart and was not started again.",
+        "analyser_missing_output": "The analysis finished without all of its results.",
+        "analyser_error": "The analysis failed.",
+        "analyser_plugin_failed": "The analysis failed on the inference server.",
+        "analyser_input_not_found": "An input of the analysis was missing on the inference server.",
+        "analyser_plugin_not_deployed": "The analysis is not running on the inference server.",
+        "analyser_inference_unreachable": "The inference server could not be reached.",
+        "analyser_inference_timeout": "The inference server did not answer in time.",
+        "analyser_invalid_response": "The inference server sent an invalid answer.",
+        "analyser_cancelled": "The analysis was cancelled.",
+        "analyser_job_lost": "The analyser lost the job, most likely because it was restarted.",
+        "analyser_internal_error": "The analyser failed.",
+        "not_requeued": {
+          "interrupted_again": "It had already been interrupted once before.",
+          "uploaded_files": "Its uploaded files are no longer available.",
+          "has_results": "It had already stored results.",
+          "too_old": "The interruption was too long ago.",
+          "owner_missing": "The video's owner no longer exists.",
+          "unknown_plugin": "The plugin no longer exists.",
+          "parameters_invalid": "Its parameters are no longer valid.",
+          "no_request_parameters": "Its parameters were not recorded."
+        }
       },
       "outcome": {
         "reason": "Reason: {reason}",
@@ -1072,7 +1095,8 @@
         "action_hint": "Mark as bystanders (stay visible and correctable) or remove them.",
         "action_bystander": "Mark as bystanders",
         "action_remove": "Remove"
-      }
+      },
+      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them."
     },
     "shortcut": {
       "title": "Shortcuts",
@@ -1156,6 +1180,19 @@
           "selected": "Selected plugin runs successfully deleted"
         },
         "confirm": "Delete plugin runs? This cannot be undone."
+      },
+      "run": {
+        "delete_confirm": "Delete this run and its results? Results computed from them are deleted too. This cannot be undone.",
+        "method": "Method",
+        "parameters": "Parameters",
+        "no_parameters": "No parameters were recorded for this run.",
+        "yes": "yes",
+        "no": "no",
+        "points": "{n} points ({space})",
+        "entries": "{n} entries",
+        "file": "File",
+        "parameters_more": "Show all {n} parameters",
+        "parameters_less": "Show fewer"
       }
     },
     "tutorial": {

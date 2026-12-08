@@ -334,6 +334,15 @@ class PluginRun(models.Model):
         default=STATUS_UNKNOWN,
     )
 
+    def save(self, *args, **kwargs):
+        """A run that is already stored is only ever updated: a task still holding a run the user has deleted
+        meanwhile (e.g. its plugin_run.progress = 1.0; plugin_run.save()) would otherwise insert it again, and it
+        came back in the status list as an ERROR. Now that save raises DatabaseError, which run_plugin reports
+        as plugin_run.deleted_while_running."""
+        if not self._state.adding and not kwargs.get("force_insert"):
+            kwargs["force_update"] = True
+        return super().save(*args, **kwargs)
+
     def to_dict(self, include_refs_hashes=True, include_refs=False, **kwargs):
         result = {
             "id": self.id.hex,
@@ -344,6 +353,8 @@ class PluginRun(models.Model):
             "eta_seconds": self.eta_seconds,
             "status": self.STATUS[self.status],
             "parameters": self.parameters,
+            # as submitted: the status list's restart pre-fills the plugin's form from these
+            "request_parameters": self.request_parameters,
             "provenance": self.provenance,
             "failure_reason": self.failure_reason,
             "outcome": self.outcome,

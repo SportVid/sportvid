@@ -42,13 +42,15 @@ def _mark_running(plugin_run):
     """
     if plugin_run is None or plugin_run.status == PluginRun.STATUS_RUNNING:
         return
-    PluginRun.objects.filter(id=plugin_run.id).update(
+    updated = PluginRun.objects.filter(id=plugin_run.id).update(
         status=PluginRun.STATUS_RUNNING,
         progress=max(plugin_run.progress or 0.0, 0.01),
         update_date=timezone.now(),
     )
     plugin_run.status = PluginRun.STATUS_RUNNING
     plugin_run.progress = max(plugin_run.progress or 0.0, 0.01)
+    if not updated:
+        return  # deleted meanwhile: an event would bring it back into the browser's list
     try:
         publish_plugin_run(plugin_run)
     except Exception:
@@ -64,8 +66,12 @@ def _mark_waiting(plugin_run):
     """Show a run that waits for its video's conversion as WAITING (once) and push it live."""
     if plugin_run.status == PluginRun.STATUS_WAITING:
         return
-    PluginRun.objects.filter(id=plugin_run.id).update(status=PluginRun.STATUS_WAITING, update_date=timezone.now())
+    updated = PluginRun.objects.filter(id=plugin_run.id).update(
+        status=PluginRun.STATUS_WAITING, update_date=timezone.now()
+    )
     plugin_run.status = PluginRun.STATUS_WAITING
+    if not updated:
+        return  # deleted meanwhile: an event would bring it back into the browser's list
     try:
         publish_plugin_run(plugin_run)
     except Exception:

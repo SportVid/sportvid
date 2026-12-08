@@ -39,10 +39,26 @@
           </v-expansion-panel>
         </v-expansion-panels>
 
+        <v-alert
+          v-if="restartRunId"
+          type="info"
+          variant="tonal"
+          density="compact"
+          class="mt-4 text-body-2"
+        >
+          {{ $t("modal.plugin.restart_hint") }}
+        </v-alert>
+
         <v-row class="mt-4">
           <v-spacer />
-          <v-btn :data-tour="runButtonDataTour" :disabled="hasMissingRequired" @click="run">
-            {{ $t("button.run_plugin") }}
+          <v-btn
+            :data-tour="runButtonDataTour"
+            :disabled="hasMissingRequired || running"
+            :loading="running"
+            :prepend-icon="restartRunId ? 'mdi-restart' : undefined"
+            @click="run"
+          >
+            {{ restartRunId ? $t("button.restart_plugin") : $t("button.run_plugin") }}
           </v-btn>
         </v-row>
       </v-card-text>
@@ -55,12 +71,18 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { useUserStore } from "@/stores/user";
-import { applyLensProfileSelection, submitPlugin } from "@/composables/usePluginParams";
+import {
+  applyLensProfileSelection,
+  applySubmittedParameters,
+  submitPlugin,
+} from "@/composables/usePluginParams";
+import { usePluginRunStore } from "@/stores/plugin_run";
 import { useCalibrationCreateFlow } from "@/composables/useCalibrationCreateFlow";
 import Parameters from "./Parameters.vue";
 import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCalibrationAssetCreate.vue";
 
 const userStore = useUserStore();
+const pluginRunStore = usePluginRunStore();
 
 const props = defineProps({
   modelValue: {
@@ -75,6 +97,17 @@ const props = defineProps({
   runButtonDataTour: {
     type: String,
     default: undefined,
+  },
+  // Restart (ModalStatus): the run being started again. The form opens with the parameters it was
+  // submitted with (`initialValues`, its request_parameters), and once the new run is queued the
+  // old one is deleted -- with its results, like the status list's delete button.
+  restartRunId: {
+    type: String,
+    default: null,
+  },
+  initialValues: {
+    type: Object,
+    default: null,
   },
 });
 
@@ -97,6 +130,9 @@ watch(
 );
 
 const { parameters, optionalParameters, plugin: derivedPlugin } = props.paramsFactory();
+if (props.initialValues) {
+  applySubmittedParameters({ parameters, optionalParameters }, props.initialValues, props.plugin);
+}
 
 const { showCalibrationCreate, onCreateCalibration, onSelectCalibration } =
   useCalibrationCreateFlow(dialog);
@@ -121,12 +157,25 @@ const hasMissingRequired = computed(() =>
   )
 );
 
+const running = ref(false);
 const run = async () => {
-  // A lens profile picked in this dialog is a property of the video and has to be saved before
-  // the run starts, since the backend task reads it from there (and it decides which calibration
-  // plugin runs). If it can't be saved the run is not started.
-  if (!(await applyLensProfileSelection(allParams.value, props.videoId))) return;
-  await submitPlugin(activePlugin.value, allParams.value, props.videoId);
-  dialog.value = false;
+  running.value = true;
+  try {
+    // A lens profile picked in this dialog is a property of the video and has to be saved before
+    // the run starts, since the backend task reads it from there (and it decides which calibration
+    // plugin runs). If it can't be saved the run is not started.
+    if (!(await applyLensProfileSelection(allParams.value, props.videoId))) return;
+    const res = await submitPlugin(activePlugin.value, allParams.value, props.videoId);
+    // The old run only goes once its replacement is queued; a restart that failed to start
+    // leaves it in place.
+    if (props.restartRunId && res?.status === "ok") {
+      await pluginRunStore.deletePlugins({ ids: [props.restartRunId], quiet: true });
+    }
+    dialog.value = false;
+  } catch (err) {
+    console.error("Failed to start plugin run:", err);
+  } finally {
+    running.value = false;
+  }
 };
 </script>

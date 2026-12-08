@@ -331,11 +331,11 @@ watch(
     if (del_all === true) {
       pluginRunActionMessage.value = t("modal.status.delete.success.all");
       resetPluginRunActionSnackbar();
-      positionDataStore.pluginRunDeleteAllSuccess = false;
+      pluginRunStore.pluginRunDeleteAllSuccess = false;
     } else if (del_selected === true) {
       pluginRunActionMessage.value = t("modal.status.delete.success.selected");
       resetPluginRunActionSnackbar();
-      positionDataStore.pluginRunDeleteSelectedSuccess = false;
+      pluginRunStore.pluginRunDeleteSelectedSuccess = false;
     }
   }
 );

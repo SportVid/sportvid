@@ -289,6 +289,8 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     plugin = null,
     videoId = null,
     ids = [],
+    // no "deleted" message (a restart replacing its old run)
+    quiet = false,
   } = {}) => {
     let pluginList = [];
 
@@ -316,7 +318,7 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
         deleteItems(pluginList);
         if (all) {
           pluginRunDeleteAllSuccess.value = true;
-        } else {
+        } else if (!quiet) {
           pluginRunDeleteSelectedSuccess.value = true;
         }
       }

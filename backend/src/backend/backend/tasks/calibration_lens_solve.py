@@ -80,10 +80,12 @@ class CalibrationLensSolve(CalibrationStaticDlt):
                 raise failure
             notice = plugin_run.failure_reason or failure.to_dict()
             if plugin_run.status == PluginRun.STATUS_ERROR or plugin_run.failure_reason:
-                PluginRun.objects.filter(id=plugin_run.id).update(
+                updated = PluginRun.objects.filter(id=plugin_run.id).update(
                     status=PluginRun.STATUS_RUNNING, failure_reason=None, update_date=timezone.now()
                 )
                 plugin_run.status, plugin_run.failure_reason = PluginRun.STATUS_RUNNING, None
+                if not updated:
+                    raise failure  # deleted meanwhile (run_plugin reports it), like the check above
                 try:
                     publish_plugin_run(plugin_run)
                 except Exception:

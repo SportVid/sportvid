@@ -229,6 +229,9 @@ const pluginRuns = computed(() => {
         plugin: pluginRun.type,
         failure_reason: pluginRun.failure_reason,
         outcome: pluginRun.outcome,
+        // validated (shown when unfolded) and as submitted (pre-fills a restart)
+        parameters: pluginRun.parameters,
+        request_parameters: pluginRun.request_parameters,
         date: pluginRun.date
           .replace("T", " ")
           .replace("Z", "")
@@ -240,8 +243,11 @@ const pluginRuns = computed(() => {
     });
 });
 const isFinalStatus = (status) => status === "DONE" || status === "ERROR";
+// QUEUED / WAITING / RUNNING -- not UNKNOWN: an interrupted run that wasn't started again isn't running
+// any more and would otherwise stay in the count for good.
+const ACTIVE_STATUS = ["QUEUED", "WAITING", "RUNNING"];
 const numRunningPlugins = computed(() => {
-  return pluginRuns.value.filter((e) => !isFinalStatus(e.status)).length;
+  return pluginRuns.value.filter((e) => ACTIVE_STATUS.includes(e.status)).length;
 });
 
 // Runs that finished (DONE/ERROR) while the status modal was closed. They stay on the
@@ -277,7 +283,9 @@ const MAX_STATUS_BADGES = STATUS_BADGE_OPACITY.length;
 const statusBadges = computed(() => {
   const items = [];
   if (numRunningPlugins.value > 0) {
-    items.push({ key: "running", color: "accent", text: numRunningPlugins.value });
+    // "info" (blue), not the red accent: a number of running plugins is no alarm, and red is what
+    // the failed-run badges use.
+    items.push({ key: "running", color: "info", text: numRunningPlugins.value });
   }
   // Only runs of the current video (and still existing) -- same scope as the modal.
   // Errors go before successes so a failure is never hidden behind a later check mark.
