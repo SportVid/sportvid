@@ -18,3 +18,4 @@ The gRPC server between the backend and Ray Serve: it runs plugin calls, caches 
 - `AnalyserCacheWrapper._cache_key`: the result-cache key ignores the plugin config (`config={}` where the plugin's config belongs). Include it, or document that config changes need a `version` bump.
 - `run_plugin`: check that `session.close()` interrupts in-flight requests quickly enough (the Ray HTTP call has a timeout, `inference_ray.plugin.PLUGIN_RUN_TIMEOUT`).
 - `run_plugin`: clean up the `cancel_events` and `sessions` dicts periodically; they grow without bound in a long-running analyser.
+- `client.py` › `download_data`: on a result-cache hit the output ID is unchanged, yet the full result is streamed again and discarded by `DataManager.load_data_from_stream`. Check `DataManager.exists(data_id)` first and load the local copy.

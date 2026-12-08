@@ -61,6 +61,7 @@ Django API, Celery tasks, auth and the data model (`backend/src/backend/`). Path
   - `VideoAssetData.media_filename` should become a list once segmented fmp4 is used. (code · `video_asset_data.py` → [packages.md](../components/packages.md))
   - Tracking data goes through the FSHandler (zipped) on every upload. Consider sending binaries. (code · `posdata_convert.py` → [backend/videos-and-files.md](../components/backend/videos-and-files.md))
   - Stream large results chunk by chunk (position data, tracker output) instead of one JSON or array blob. (code · `inference posdata_convert.py` → [inference/plugins.md](../components/inference/plugins.md))
+- [ ] **Results are downloaded again on a cache hit.** When the analyser serves a plugin's outputs from the result cache, the output ID is the same as in the earlier run, but `AnalyserClient.download_data` streams the whole result anyway. Only then does `DataManager.load_data_from_stream` find the file already there, read the rest of the stream and discard it (`Data with id already exists` warning). Check `DataManager.exists(data_id)` before downloading and load the local copy instead. Seen on dev with `object_tracker` (2026-12-08). (code · `analyser/client.py` → [analyser.md](../components/analyser.md))
 
 ## Data model and storage
 
