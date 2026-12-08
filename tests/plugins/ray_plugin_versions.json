@@ -52,8 +52,8 @@
     "logic": "dea95a8f4db39173a1868dcf46cd1b18712067a8019995eb155c921fd7d271e0"
   },
   "object_tracker": {
-    "version": "0.6",
-    "logic": "a85b143780e187ce9f1550a4bf206f7c169d1443833fa1c247179f2a6b1f84b1"
+    "version": "0.7",
+    "logic": "bade6ce4b71fe1835ef129a19dc0717725cce67651901b0716bff9a4f96a4500"
   },
   "osnet_reid": {
     "version": "0.4",
