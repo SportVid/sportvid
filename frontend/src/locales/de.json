@@ -243,7 +243,9 @@
       "player_tracking": "Spieler-Tracking",
       "ball_tracking": "Ball-Tracking",
       "new_run": "Neuer Lauf",
-      "waits_for_player_tracking": "Startet automatisch, sobald das Spieler-Tracking abgeschlossen ist."
+      "waits_for_player_tracking": "Startet automatisch, sobald das Spieler-Tracking abgeschlossen ist.",
+      "pitch_filter": "Spielfeld-Filter",
+      "pitch_filter_hint": "Läuft nach dem Player Tracking und der Kalibrierung, vor Team-Zuordnung und Re-ID: Tracks außerhalb der Spielfläche werden zu Zuschauern."
     },
     "display_settings": {
       "title": "Anzeigeeinstellungen",
@@ -706,7 +708,10 @@
         "camera_not_static": "Die Linsenkalibrierung braucht eine statische Kamera (erkannt: {camera_motion}).",
         "camera_motion_unknown": "Die Linsenkalibrierung braucht eine statische Kamera, die Kamerabewegung dieses Videos wurde aber (noch) nicht als statisch erkannt.",
         "not_enough_keypoints": "Mindestens {required} verschiedene Keypoints nötig, gesetzt: {count}.",
-        "lens_solver_failed": "Für dieses Video konnte keine Linse bestimmt werden."
+        "lens_solver_failed": "Für dieses Video konnte keine Linse bestimmt werden.",
+        "calibration_not_computed": "Die Kalibrierung ist noch nicht berechnet; bitte erst eine Kalibrierung darauf ausführen.",
+        "pitch_limiter_not_on_pitch": "Ein Punkt der Spielfläche liegt nicht auf dem Spielfeld (außerhalb des Bildes, über dem Horizont oder weit neben dem Feld).",
+        "invalid_pitch_limiter": "Die Spielfläche braucht mindestens 3 Punkte, die nicht auf einer Linie liegen."
       },
       "outcome": {
         "reason": "Grund: {reason}",
@@ -909,6 +914,23 @@
         "plugin_name": "Zeitleiste invertieren",
         "plugin_description": "Invertiert eine Zeitleiste, indem 1-y berechnet wird. Falls die ursprüngliche Zeitleiste Werte größer als 1 oder kleiner als 0 aufweist, werden diese zuvor auf den Bereich [0,1] normalisiert.",
         "timeline_name": "Invertierte Zeitleiste"
+      },
+      "pitch_filter": {
+        "plugin_name": "Spielfeld-Filter",
+        "plugin_description": "Nachbearbeitung eines Object-Tracker-Laufs: Tracks, die überwiegend außerhalb des Spielfelds oder einer selbst gesetzten Spielfläche liegen (Zuschauer, Trainer, Auswechselspieler), werden als Zuschauer markiert oder entfernt. Sinnvoll vor der Team-Zuordnung, die Zuschauer überspringt. Benötigt eine berechnete Kalibrierung.",
+        "object_tracker_id": "Object-Tracker-Lauf",
+        "object_tracker_id_hint": "Der Lauf mit den Spieler-Tracks, die gefiltert werden.",
+        "calibration_id": "Kalibrierung",
+        "calibration_id_hint": "Projiziert die Fußpunkte der Tracks auf das Spielfeld.",
+        "play_area": "Spielfläche",
+        "margin_m": "Toleranz (m)",
+        "margin_m_hint": "So weit dürfen Fußpunkte außerhalb des Rands liegen und zählen trotzdem als drinnen, z. B. beim Einwurf.",
+        "min_outside_fraction": "Mindestanteil außerhalb",
+        "min_outside_fraction_hint": "Anteil der Frames, die ein Track außerhalb liegen muss, damit er gefiltert wird. Wer nur kurz rausläuft, bleibt Spieler.",
+        "action": "Gefilterte Tracks",
+        "action_hint": "Als Zuschauer markieren (bleiben sichtbar und korrigierbar) oder ganz entfernen.",
+        "action_bystander": "Als Zuschauer markieren",
+        "action_remove": "Entfernen"
       }
     },
     "shortcut": {
@@ -1039,7 +1061,9 @@
         "object_tracker": "Object Tracking Plugin auswählen",
         "ball_tracker": "Ball-Tracking Lauf auswählen (optional)",
         "team_clustering": "Team-Zuordnung auswählen (optional)",
-        "reid": "Re-Identification auswählen (optional)"
+        "reid": "Re-Identification auswählen (optional)",
+        "pitch_filter": "Spielfeld-Filter auswählen (optional)",
+        "pitch_filter_hint": "Nur Läufe über den gewählten Object-Tracker-Lauf; wird nach der Team-Zuordnung angewendet."
       },
       "entity_colors": {
         "title": "Teamfarben ändern",
@@ -1121,5 +1145,19 @@
   },
   "progress": {
     "eta": "noch {time}"
+  },
+  "play_area": {
+    "preset": "Spielfläche",
+    "custom": "Eigene Fläche",
+    "space_pitch": "Spielfeld",
+    "space_video": "Video",
+    "clear": "Punkte löschen",
+    "filtered": "Spielfeld-Filter",
+    "hint_edit": "Klicken setzt einen Punkt, Ziehen verschiebt ihn, Rechtsklick löscht ihn, in beiden Ansichten. Mindestens {min} Punkte; die Fläche ist ihre konvexe Hülle. Blasse Punkte wurden in der anderen Ansicht gesetzt.",
+    "video_warning": "Im Video nur Punkte auf dem Boden setzen und genau dort klicken, wo ein Objekt den Boden berührt (z. B. der Fuß eines Hütchens, nicht seine Spitze): Die Kalibrierung bildet nur die Bodenebene ab.",
+    "no_calibration": "Vorschau im Video erst mit einer berechneten Kalibrierung.",
+    "projection_failed": "Die Fläche konnte nicht durch die Kalibrierung projiziert werden.",
+    "view_both": "Beide",
+    "unmapped_points": "Mindestens ein Video-Punkt lässt sich nicht aufs Spielfeld abbilden (z. B. über dem Horizont); bitte verschieben oder löschen."
   }
 }

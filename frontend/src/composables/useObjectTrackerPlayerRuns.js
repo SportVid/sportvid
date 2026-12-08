@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunStore } from "@/stores/plugin_run";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
@@ -18,6 +19,7 @@ const formatLocalDate = (dateString) => {
 };
 
 export function useObjectTrackerPlayerRuns() {
+  const { t } = useI18n({ useScope: "global" });
   const playerStore = usePlayerStore();
   const pluginRunStore = usePluginRunStore();
   const pluginRunResultStore = usePluginRunResultStore();
@@ -33,5 +35,23 @@ export function useObjectTrackerPlayerRuns() {
       .filter((e) => !isBallTrackerRun(e.id));
   });
 
-  return { objectTrackerPlayerRuns, formatLocalDate };
+  // Finished pitch_filter runs: tracklets in the object_tracker format (same track ids), so plugins reading an
+  // object_tracker_id (team_clustering, osnet_reid) can take them as input instead.
+  const pitchFilterRuns = computed(() =>
+    pluginRunStore
+      .forVideo(playerStore.videoId)
+      .filter((e) => e.type === "pitch_filter" && e.status === "DONE")
+      .map((e) => ({ id: e.id, name: `${formatLocalDate(e.date)} (${t("play_area.filtered")})` }))
+  );
+  const objectTrackerAndPitchFilterRuns = computed(() => [
+    ...objectTrackerPlayerRuns.value,
+    ...pitchFilterRuns.value,
+  ]);
+
+  return {
+    objectTrackerPlayerRuns,
+    pitchFilterRuns,
+    objectTrackerAndPitchFilterRuns,
+    formatLocalDate,
+  };
 }

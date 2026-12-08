@@ -140,7 +140,11 @@ export const useBboxesStore = defineStore(
           // dropping the other run's data.
           if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
             topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
-          } else if (topViewStore.teamClusteringRunId || topViewStore.reidRunId) {
+          } else if (
+            topViewStore.teamClusteringRunId ||
+            topViewStore.reidRunId ||
+            topViewStore.pitchFilterRunId
+          ) {
             // The response is un-merged data: patch the edit onto the merged copy instead (docs/components/frontend/data-stores.md, Merges).
             topViewStore.applyLocalBboxEdit(bboxDataAsDisplayed);
           } else {
@@ -196,7 +200,11 @@ export const useBboxesStore = defineStore(
         if (res.data.status === "ok") {
           if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
             topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
-          } else if (topViewStore.teamClusteringRunId || topViewStore.reidRunId) {
+          } else if (
+            topViewStore.teamClusteringRunId ||
+            topViewStore.reidRunId ||
+            topViewStore.pitchFilterRunId
+          ) {
             // See the matching branch in updateBboxData above for why the merged copy is
             // patched locally instead of being replaced by the server's raw response.
             topViewStore.applyLocalBboxDelete(bboxDataAsDisplayed);

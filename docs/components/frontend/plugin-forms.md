@@ -7,6 +7,8 @@ How the plugin dialogs build, show and submit parameters. Code: `frontend/src/co
 - `hidden` means "not applicable to the current selection" (e.g. `kpi_computation`'s format-dependent `tracking_data_id` / `object_tracker_run_id` / `calibration_id`, or `object_tracker`'s detector-dependent params). Such entries are dropped from the submission instead of being sent with a stale or empty value, so the backend falls back to its own defaults and conditional logic. `ModalPluginRun`'s required-value check skips them for the same reason.
 - `group` (e.g. `object_tracker`'s `detector_params` / `tracker_params`) bundles parameters into one nested object under that name.
 - `required`: the parameter must have a value before the run can start. The calibration asset is that case: a calibration run without one fails in the backend, while every other field has a usable default.
+- `validate(value)`: the run can't start while it returns false (`ModalPluginRun`), for values that can't be judged by being empty. `pitchFilterParams`' play area uses it (whole pitch, or at least 3 points spanning an area).
+- `expand(value)`: the field stands for other serializer parameters; `submitPlugin` replaces it by what this returns (a list of `{name, value}`, possibly empty). The pitch filter's `play_area` field (`PlayAreaEditor.vue`, `plugins/play_area.js`) becomes `pitch_limiter` + `pitch_limiter_space`, or nothing for the whole pitch.
 
 ## Experience modes
 

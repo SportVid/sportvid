@@ -110,10 +110,14 @@ const visibleOptionalParameters = computed(
 );
 const activePlugin = computed(() => derivedPlugin?.value ?? props.plugin);
 
-// `required` parameters (the calibration asset) need a value before the run can start; hidden ones are skipped.
+// `required` parameters (the calibration asset) need a value before the run can start, a `validate`d one a
+// valid value (the pitch filter's play area); hidden ones are skipped.
 const hasMissingRequired = computed(() =>
   allParams.value.some(
-    (p) => p.required && !p.hidden && (p.value === null || p.value === undefined || p.value === "")
+    (p) =>
+      !p.hidden &&
+      ((p.required && (p.value === null || p.value === undefined || p.value === "")) ||
+        (p.validate && !p.validate(p.value)))
   )
 );
 

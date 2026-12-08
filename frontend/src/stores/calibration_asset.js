@@ -2069,12 +2069,18 @@ export const useCalibrationAssetStore = defineStore(
     // mapped) per point. direction: "video_to_pitch" or "pitch_to_video". Sent in chunks that keep each request
     // body (~45 bytes per point, < 1 MB per chunk) well under Django's 2.5 MB upload limit.
     const PROJECT_CHUNK_POINTS = 20000;
-    const projectPoints = async (points, direction = "video_to_pitch") => {
-      if (!calibrationAssetId.value || !points.length) return points.map(() => null);
+    // `assetId`: another asset than the loaded one (the pitch filter's play area editor projects through the
+    // asset picked in its dialog).
+    const projectPoints = async (
+      points,
+      direction = "video_to_pitch",
+      assetId = calibrationAssetId.value
+    ) => {
+      if (!assetId || !points.length) return points.map(() => null);
       const projected = [];
       for (let start = 0; start < points.length; start += PROJECT_CHUNK_POINTS) {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/project`, {
-          id: calibrationAssetId.value,
+          id: assetId,
           points: points.slice(start, start + PROJECT_CHUNK_POINTS),
           direction,
         });

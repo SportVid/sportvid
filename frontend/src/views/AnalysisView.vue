@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("pointermove", onEntryPointerMove);
   window.removeEventListener("pointerup", onEntryPointerUp);
   // Also clears the persisted tracker-run ids (bboxPluginRunId/bboxBallPluginRunId,
-  // teamClusteringRunId/reidRunId) — otherwise they'd survive into a different video's
+  // teamClusteringRunId/reidRunId/pitchFilterRunId) — otherwise they'd survive into a different video's
   // AnalysisView and restoreFromCache (position_data.js) could try to restore this video's
   // tracker run against that one.
   positionDataStore.resetPositionData();

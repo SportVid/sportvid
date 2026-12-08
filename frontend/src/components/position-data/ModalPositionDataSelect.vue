@@ -73,6 +73,18 @@
                         />
 
                         <v-select
+                          v-model="selectedPitchFilter"
+                          :items="pitchFilterRuns"
+                          item-title="date"
+                          item-value="id"
+                          clearable
+                          :label="$t('modal.position_data.select.pitch_filter')"
+                          :hint="$t('modal.position_data.select.pitch_filter_hint')"
+                          persistent-hint
+                          variant="underlined"
+                          class="mb-2"
+                        />
+                        <v-select
                           v-model="selectedReid"
                           :items="reidRuns"
                           item-title="date"
@@ -341,6 +353,30 @@ const teamClusteringRuns = computed(() => {
     }));
 });
 
+// pitch_filter runs over the picked tracker run (their object_tracker_id; stored with dashes, run ids without).
+const selectedPitchFilter = ref(null);
+const normalizeId = (id) => String(id ?? "").replace(/-/g, "");
+const pitchFilterRuns = computed(() => {
+  return pluginRunStore
+    .forVideo(playerStore.videoId)
+    .filter(
+      (e) =>
+        e.type === "pitch_filter" &&
+        e.status === "DONE" &&
+        normalizeId(e.parameters?.object_tracker_id) === normalizeId(selectedObjectTracker.value)
+    )
+    .map((pluginRun) => ({
+      id: pluginRun.id,
+      type: "Pitch Filter",
+      date: formatLocalDate(pluginRun.date),
+    }));
+});
+watch(pitchFilterRuns, (runs) => {
+  if (selectedPitchFilter.value && !runs.some((r) => r.id === selectedPitchFilter.value)) {
+    selectedPitchFilter.value = null;
+  }
+});
+
 const selectedReid = ref(null);
 const reidRuns = computed(() => {
   return pluginRunStore
@@ -382,6 +418,10 @@ const confirmSelection = async (calibrationAssetId, trackerPluginId, positionDat
     }
     if (selectedTeamClustering.value) {
       await topViewStore.mergeTeamAssignment(selectedTeamClustering.value);
+    }
+    // after the team assignment, before ReID (see mergePitchFilter)
+    if (selectedPitchFilter.value && trackerPluginId) {
+      await topViewStore.mergePitchFilter(selectedPitchFilter.value);
     }
     if (selectedReid.value) {
       await topViewStore.mergeReid(selectedReid.value);

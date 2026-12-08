@@ -333,9 +333,10 @@ export const usePositionDataStore = defineStore(
       const calibrationAssetId = calibrationAssetStore.calibrationAssetId;
       if (!trackerPluginId || !calibrationAssetId) return;
 
-      // Snapshot first: the reload below resets teamClusteringRunId / reidRunId.
+      // Snapshot first: the reload below resets teamClusteringRunId / reidRunId / pitchFilterRunId.
       const teamClusteringRunId = topViewStore.teamClusteringRunId;
       const reidRunId = topViewStore.reidRunId;
+      const pitchFilterRunId = topViewStore.pitchFilterRunId;
 
       // calibrationAssetsList isn't fetched yet after a reload, and loadCalibrationAsset needs it.
       await calibrationAssetStore.loadCalibrationAssetsList();
@@ -345,6 +346,9 @@ export const usePositionDataStore = defineStore(
       }
       if (teamClusteringRunId) {
         await topViewStore.mergeTeamAssignment(teamClusteringRunId);
+      }
+      if (pitchFilterRunId) {
+        await topViewStore.mergePitchFilter(pitchFilterRunId);
       }
       if (reidRunId) {
         await topViewStore.mergeReid(reidRunId);
@@ -368,6 +372,7 @@ export const usePositionDataStore = defineStore(
       bboxesStore.bboxBallPluginRunId = null;
       topViewStore.teamClusteringRunId = null;
       topViewStore.reidRunId = null;
+      topViewStore.pitchFilterRunId = null;
       visualizationStore.resetKpiData();
     }
 

@@ -311,6 +311,7 @@ const pluginName = (type) => {
     kpi_computation: "modal.plugin.kpi_computation.plugin_name",
     team_clustering: "modal.plugin.team_clustering.plugin_name",
     osnet_reid: "modal.plugin.osnet_reid.plugin_name",
+    pitch_filter: "modal.plugin.pitch_filter.plugin_name",
   };
   return t(typeMap[type] || type);
 };

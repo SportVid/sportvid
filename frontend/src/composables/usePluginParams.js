@@ -6,6 +6,7 @@ import { useUserStore } from "@/stores/user";
 import { usePlayerStore } from "@/stores/player";
 import { useLensProfileStore } from "@/stores/lens_profile";
 import { useVideoStore } from "@/stores/video";
+import { defaultPlayArea, isPlayAreaValid, playAreaParameters } from "@/plugins/play_area";
 
 // `simpleHidden`: hidden in simple mode, still submitted with its value (unlike `hidden`) (docs/components/frontend/plugin-forms.md, Experience modes).
 function hideInSimpleMode(parameters, names) {
@@ -653,6 +654,7 @@ export function teamClusteringParams() {
       text: t("modal.plugin.team_clustering.object_tracker_id"),
       hint: t("modal.plugin.team_clustering.object_tracker_id_hint"),
       no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      includePitchFilterRuns: true,
     },
     {
       field: "select_options",
@@ -965,6 +967,7 @@ export function osnetReidParams() {
       text: t("modal.plugin.osnet_reid.object_tracker_id"),
       hint: t("modal.plugin.osnet_reid.object_tracker_id_hint"),
       no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      includePitchFilterRuns: true,
     },
     {
       field: "select_options",
@@ -1416,11 +1419,84 @@ export function kpiComputationParams() {
   return { parameters, optionalParameters };
 }
 
+// pitch_filter form (backend serializers/pitch_filter.py): the play area editor's value is turned into
+// pitch_limiter / pitch_limiter_space on submit (`expand`), nothing for the whole pitch.
+export function pitchFilterParams() {
+  const { t } = useI18n();
+
+  const parameters = ref([
+    {
+      field: "select_object_tracker_run",
+      name: "object_tracker_id",
+      value: "",
+      text: t("modal.plugin.pitch_filter.object_tracker_id"),
+      hint: t("modal.plugin.pitch_filter.object_tracker_id_hint"),
+      no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      required: true,
+    },
+    {
+      field: "select_calibration",
+      name: "calibration_id",
+      value: "",
+      text: t("modal.plugin.pitch_filter.calibration_id"),
+      hint: t("modal.plugin.pitch_filter.calibration_id_hint"),
+      required: true,
+    },
+    {
+      field: "play_area",
+      name: "play_area",
+      value: defaultPlayArea(),
+      calibrationParam: "calibration_id",
+      text: t("modal.plugin.pitch_filter.play_area"),
+      validate: isPlayAreaValid,
+      expand: playAreaParameters,
+    },
+  ]);
+
+  const optionalParameters = ref([
+    {
+      field: "slider",
+      name: "margin_m",
+      value: 3.0,
+      min: 0,
+      max: 20,
+      step: 0.5,
+      text: t("modal.plugin.pitch_filter.margin_m"),
+      hint: t("modal.plugin.pitch_filter.margin_m_hint"),
+    },
+    {
+      field: "slider",
+      name: "min_outside_fraction",
+      value: 0.5,
+      min: 0.05,
+      max: 1.0,
+      step: 0.05,
+      text: t("modal.plugin.pitch_filter.min_outside_fraction"),
+      hint: t("modal.plugin.pitch_filter.min_outside_fraction_hint"),
+    },
+    {
+      field: "select_options",
+      name: "action",
+      value: "bystander",
+      items: [
+        { title: t("modal.plugin.pitch_filter.action_bystander"), value: "bystander" },
+        { title: t("modal.plugin.pitch_filter.action_remove"), value: "remove" },
+      ],
+      text: t("modal.plugin.pitch_filter.action"),
+      hint: t("modal.plugin.pitch_filter.action_hint"),
+    },
+  ]);
+
+  return { parameters, optionalParameters };
+}
+
 export function submitPlugin(plugin, parameters, videoId) {
   const pluginRunStore = usePluginRunStore();
   // `uiOnly` fields drive the dialog rather than the plugin and never go into the payload (the
   // lens profile block, explanatory notes) -- they carry no parameter at all.
   parameters = parameters.filter((p) => !p.uiOnly);
+  // `expand`: a field that stands for several serializer parameters (or none), e.g. the pitch filter's play area.
+  parameters = parameters.flatMap((p) => (p.expand && !p.hidden ? p.expand(p.value) : [p]));
 
   if (plugin === "object_tracker") {
     const targetIndex = parameters.findIndex((p) => p.name === "tracking_target");

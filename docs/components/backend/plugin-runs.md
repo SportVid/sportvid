@@ -25,6 +25,8 @@ The upload's HLS conversion still rewrites the video file, and a plugin reading 
 
 Some plugins take another plugin run's id as input (`object_tracker_id` for `team_clustering` / `osnet_reid`, `object_tracker_run_id` for `kpi_computation`) and need that run's *results*, not just its id; submitting them while it is still `QUEUED` / `RUNNING` crashes. The frontend (`ModalPositionDataCreate.vue`) submits Team Assignment / Re-ID right alongside a freshly started Object Tracker run instead of waiting client-side, so the task reschedules itself with Celery's own retry until the dependency is `DONE` (or gives up if it errors or never finishes).
 
+A run with a `calibration_id` (`pitch_filter`, `kpi_computation`) likewise waits while a calibration run (`calibration_static_dlt` / `calibration_lens_solve`) over that asset is still `QUEUED` / `RUNNING` / `WAITING`, since it reads the homography that run writes; the simple-mode dialog submits the calibration and the pitch filter together. A finished or failed calibration run is no reason to wait: the task then uses whatever calibration the asset has (and `pitch_filter` fails with `calibration_not_computed` if there is none).
+
 This is checked *before* the `in_scheduler` guard on purpose: that flag is a one-shot "already picked up" marker, so setting it first would make the task's own retry cancel itself the moment it fires.
 
 ### Status and progress
