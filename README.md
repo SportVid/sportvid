@@ -12,8 +12,36 @@ How the components work, why they are built that way, and their open TODOs: [doc
 
 ### Requirements
 
-    * [docker](https://docs.docker.com/get-docker/)
-    * [docker-compose](https://docs.docker.com/compose/install/)
+- [Docker Engine](https://docs.docker.com/engine/install/) with the [Compose plugin](https://docs.docker.com/compose/install/linux/) (`docker compose`)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) (Python package manager, used for `uv sync` and the tests):
+
+  ```sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+- **GPU only** (for `docker-compose.cuda.yml`; skip for the CPU stack):
+  - NVIDIA driver 560 or newer (the inference image uses CUDA 12.6). On Ubuntu:
+
+    ```sh
+    sudo ubuntu-drivers install
+    sudo reboot
+    nvidia-smi   # must list your GPU
+    ```
+
+  - [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), so containers can use the GPU. On Ubuntu/Debian:
+
+    ```sh
+    curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
+      | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+    curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+      | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+      | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+    sudo apt-get update
+    sudo apt-get install -y nvidia-container-toolkit
+    sudo nvidia-ctk runtime configure --runtime=docker
+    sudo systemctl restart docker
+    sudo docker run --rm --gpus all ubuntu nvidia-smi   # must list your GPU
+    ```
 
 ### Setup process
 
@@ -34,7 +62,7 @@ How the components work, why they are built that way, and their open TODOs: [doc
    sudo mkdir -p ./data/models
    sudo mkdir -p ./data/shared/db
    sudo wget https://next.hessenbox.de/public.php/dav/files/pD4rKXb7AQCS69H -O ./data/models/models.tar.gz
-   sudo tar -xf ./data/models/models.tar.gz --directory ./data/models
+   sudo tar -xzf ./data/models/models.tar.gz --directory ./data/models --strip-components=1
    sudo rm -rf ./data/models/models.tar.gz
    sudo chown -R 1000:1000 ./data/
    sudo chmod -R u+rwX ./data/
