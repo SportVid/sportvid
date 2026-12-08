@@ -136,7 +136,8 @@
   "video_player": {
     "pip": {
       "playing_in_pip": "Video is playing in picture-in-picture"
-    }
+    },
+    "unsupported_browser": "This browser can't play the video (H.264/HLS). Please open SportVid in a current Chrome, Firefox, Edge or Safari."
   },
   "top_view": {
     "pip": {
@@ -202,6 +203,15 @@
   "lens_profile": {
     "title": "Camera & Lens",
     "heading": "Camera & lens",
+    "camera_motion": {
+      "static": "Static camera",
+      "pan": "Panning camera",
+      "zoom": "Zooming camera",
+      "pan_zoom": "Panning & zooming camera",
+      "unknown": "Camera motion unknown",
+      "pending": "Camera motion not detected yet",
+      "no_lens_solve": "Without a lens profile the lens is estimated from the video, which only works with a static camera. This video's camera is not detected as static, so the calibration will run without lens correction unless you pick a profile."
+    },
     "video_not_ready": "A lens profile can be assigned once the video has finished processing. Its resolution decides which profiles fit.",
     "brand": "Camera brand",
     "model": "Camera model",
@@ -1276,6 +1286,7 @@
         "segment": "segments"
       },
       "required": "{current} / {required} set (at least {required} {type} required).",
+      "placement_hint": "Spread the points over the whole image and don't place them all on one line; the more points, the more accurate the calibration.",
       "create": {
         "title": "Create Calibration Asset",
         "sport": "Select sport",

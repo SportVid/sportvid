@@ -122,7 +122,8 @@
   "video_player": {
     "pip": {
       "playing_in_pip": "Video läuft im Bild-im-Bild-Modus"
-    }
+    },
+    "unsupported_browser": "Dieser Browser kann das Video nicht abspielen (H.264/HLS). Bitte öffnen Sie SportVid in einem aktuellen Chrome, Firefox, Edge oder Safari."
   },
   "top_view": {
     "pip": {
@@ -167,6 +168,15 @@
   "lens_profile": {
     "title": "Kamera & Objektiv",
     "heading": "Kamera & Objektiv",
+    "camera_motion": {
+      "static": "Statische Kamera",
+      "pan": "Schwenkende Kamera",
+      "zoom": "Zoomende Kamera",
+      "pan_zoom": "Schwenkende & zoomende Kamera",
+      "unknown": "Kamerabewegung unbekannt",
+      "pending": "Kamerabewegung noch nicht erkannt",
+      "no_lens_solve": "Ohne Objektivprofil wird das Objektiv aus dem Video geschätzt, was nur bei statischer Kamera funktioniert. Die Kamera dieses Videos wurde nicht als statisch erkannt, daher läuft die Kalibrierung ohne Objektivkorrektur, solange kein Profil gewählt ist."
+    },
     "video_not_ready": "Ein Objektivprofil kann zugewiesen werden, sobald das Video fertig verarbeitet ist. Seine Auflösung entscheidet, welche Profile passen.",
     "brand": "Kameramarke",
     "model": "Kameramodell",
@@ -1059,6 +1069,7 @@
       }
     },
     "calibration_asset": {
+      "placement_hint": "Verteilen Sie die Punkte über das ganze Bild und setzen Sie sie nicht alle auf eine Linie; je mehr Punkte, desto genauer die Kalibrierung.",
       "create": {
         "title": "Kalibrierungs-Asset erstellen",
         "template": "Sportart auswählen"
