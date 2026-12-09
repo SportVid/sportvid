@@ -41,8 +41,6 @@ def get_csrf_token(request):
 
 
 class UserGet(ApiView):
-    legacy_errors = False  # answered "not logged in" with 401 already
-
     def post(self, request):
         logger.debug(
             "user.is_authenticated=%s session_key=%s sessionid=%s",
@@ -177,7 +175,7 @@ def register(request):
 
 
 @require_http_methods(["POST"])
-@api_function(legacy_errors=False)  # answered "not logged in" with 401 already
+@api_function()
 def user_update(request):
     data = request.data
 
@@ -296,7 +294,7 @@ def user_update(request):
 
 
 @require_http_methods(["POST"])
-@api_function(legacy_errors=False)  # answered "not logged in" with 401 already
+@api_function()
 def user_delete(request):
     data = request.data
 

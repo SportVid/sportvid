@@ -2,14 +2,10 @@
   <div data-tour="lens-profile-select">
     <div class="d-flex align-center ga-2 mb-2">
       <span class="text-caption text-grey text-uppercase">{{ $t("lens_profile.heading") }}</span>
-      <!-- Set after the upload by camera_motion_classification; null until that run is done. -->
-      <v-chip
-        v-if="video"
-        size="x-small"
-        variant="tonal"
-        :color="cameraMotion === 'static' ? 'success' : 'grey'"
-        prepend-icon="mdi-video-outline"
-      >
+      <!-- Set after the upload by camera_motion_classification; null until that run is done. Neutral on
+           purpose: the motion is a fact about the video, not good or bad -- what it means for the
+           calibration is the notice below. -->
+      <v-chip v-if="video" size="x-small" variant="tonal" prepend-icon="mdi-video-outline">
         {{ $t(`lens_profile.camera_motion.${cameraMotion ?? "pending"}`) }}
       </v-chip>
     </div>
@@ -18,7 +14,7 @@
          static camera; otherwise it falls back to a fit without lens correction (lens_notice). -->
     <v-alert
       v-if="videoReady && !selection.lensProfileId && cameraMotion !== 'static'"
-      type="info"
+      type="warning"
       density="compact"
       variant="tonal"
       border="start"

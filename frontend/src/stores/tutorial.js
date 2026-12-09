@@ -31,10 +31,6 @@ export const useTutorialStore = defineStore("tutorial", () => {
   const isTutorialRunning = ref(false);
   const uploadFormReady = ref(false);
 
-  const modalPluginVisible = ref(false);
-  const tutorialActivePluginId = ref(null);
-  const tutorialPluginGroupOpen = ref(null);
-
   function evaluateRequirements(tutorial) {
     const missing = [];
 
@@ -1555,8 +1551,6 @@ export const useTutorialStore = defineStore("tutorial", () => {
     currentTutorialId.value = null;
     currentStepId.value = null;
     uploadFormReady.value = false;
-    tutorialActivePluginId.value = null;
-    tutorialPluginGroupOpen.value = null;
 
     if (tour.value) {
       tour.value.complete();
@@ -1573,9 +1567,6 @@ export const useTutorialStore = defineStore("tutorial", () => {
     availableTutorials,
     tutorialSteps,
     getTutorialSteps,
-    modalPluginVisible,
-    tutorialActivePluginId,
-    tutorialPluginGroupOpen,
     isTutorialRunning,
     currentTutorialId,
     currentStepId,

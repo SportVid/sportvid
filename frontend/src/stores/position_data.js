@@ -1,7 +1,7 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
 import { throttle } from "lodash";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 import { usePlayerStore } from "@/stores/player";
 import { useTopViewStore } from "./top_view";
@@ -11,6 +11,7 @@ import { useVisualizationStore } from "@/stores/visualization";
 import { usePosdataWorkerStore } from "@/stores/posdata_worker";
 import { isInSportZone } from "@/plugins/sport_zones";
 import { useUploadTracker } from "@/composables/useUploadTracker";
+import { useErrorStore } from "@/stores/error";
 
 function isInSportZoneUtil(z, x, y) {
   return isInSportZone(z.sportKey, z.zoneId, x, y, z.half);
@@ -53,9 +54,7 @@ export const usePositionDataStore = defineStore(
       try {
         const params = { video_id: playerStore.videoId };
         const res = await axios.get(`${config.API_LOCATION}/tracking_data/list`, { params });
-        if (res.data.status === "ok") {
-          positionDataList.value = res.data.entries;
-        }
+        positionDataList.value = res.data.entries;
       } catch (error) {
         console.error("Failed to list tracking data:", error);
       }
@@ -119,17 +118,16 @@ export const usePositionDataStore = defineStore(
         formData.append("team_id_ref", params.teamIdRef ?? "");
         formData.append("fps", params.fps);
 
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/upload`, formData, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/upload`, formData, {
           headers: { "Content-Type": "multipart/form-data" },
           onUploadProgress: onUploadProgressTracked,
         });
 
-        if (res.data.status === "ok") {
-          positionDataUploadSuccess.value = true;
-          await loadPositionDataList();
-        }
+        positionDataUploadSuccess.value = true;
+        await loadPositionDataList();
       } catch (error) {
         console.error("Failed to upload position data:", error);
+        useErrorStore().setError("tracking_data_upload", errorBody(error).type);
       } finally {
         finishUploadTracking();
       }
@@ -138,40 +136,34 @@ export const usePositionDataStore = defineStore(
     const renamePositionData = async (id, newName) => {
       if (!id || !newName) return;
       try {
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/rename`, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/rename`, {
           id,
           name: newName,
         });
-        if (res.data.status === "ok") {
-          positionDataRenameSuccess.value = true;
-          await loadPositionDataList();
-        }
+        positionDataRenameSuccess.value = true;
+        await loadPositionDataList();
       } catch (error) {
         console.error("Failed to rename position data:", error);
-      } finally {
       }
     };
 
     const deletePositionData = async (id) => {
       if (!id) return;
       try {
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/delete`, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/delete`, {
           id,
         });
-        if (res.data.status === "ok") {
-          positionDataDeleteSuccess.value = true;
-          await loadPositionDataList();
-          if (
-            positionDataId.value &&
-            !positionDataList.value.find((d) => d.id === positionDataId.value)
-          ) {
-            positionDataId.value = null;
-            topViewStore.setPositionData(null, {});
-          }
+        positionDataDeleteSuccess.value = true;
+        await loadPositionDataList();
+        if (
+          positionDataId.value &&
+          !positionDataList.value.find((d) => d.id === positionDataId.value)
+        ) {
+          positionDataId.value = null;
+          topViewStore.setPositionData(null, {});
         }
       } catch (error) {
         console.error("Failed to delete position data:", error);
-      } finally {
       }
     };
 

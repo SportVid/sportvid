@@ -183,6 +183,13 @@
         "full": "Full Court",
         "half_left": "Left Half",
         "half_right": "Right Half"
+      },
+      "zones": {
+        "top_wing": "Top Wing",
+        "top_side": "Top Side",
+        "center": "Center",
+        "bottom_side": "Bottom Side",
+        "bottom_wing": "Bottom Wing"
       }
     },
     "basketball": {
@@ -191,6 +198,17 @@
         "full": "Full Court",
         "half_left": "Left Half",
         "half_right": "Right Half"
+      },
+      "zones": {
+        "key": "Key",
+        "corner_top": "Corner Top",
+        "corner_bottom": "Corner Bottom",
+        "mid_top": "Midrange Top",
+        "mid_center": "Midrange Center",
+        "mid_bottom": "Midrange Bottom",
+        "three_top": "Three-Point Top",
+        "three_center": "Three-Point Center",
+        "three_bottom": "Three-Point Bottom"
       }
     },
     "climbing": {
@@ -234,7 +252,14 @@
     "error_unsupported_lens_profile": "This profile needs more than the plain fisheye model and cannot be used.",
     "error_incompatible_resolution": "This profile does not fit the video's resolution.",
     "error_invalid_lens_crop": "The selected recording mode has an invalid crop.",
-    "error_generic": "The lens profile could not be assigned."
+    "error_generic": "The lens profile could not be assigned.",
+    "rerun": {
+      "text": "Calibrations of this video were computed with the previous lens. Calibrate one of its calibration assets again with the new profile? This adds a calibration to the asset and makes it the active one; the earlier calibrations stay and can be picked again in the asset selection.",
+      "run": "Calibrate again",
+      "skip": "Not now",
+      "failed": "The calibration run could not be started.",
+      "calibration_count": "{n} calibration | {n} calibrations"
+    }
   },
   "calibration_asset": {
     "calibration": {
@@ -246,7 +271,8 @@
       "lens_notice": "No suitable lens could be found, so the points were not undistorted before the calibration. The calibration is probably less precise, especially near the image edges.",
       "lens_notice_reason": "Reason: {reason}",
       "error": "{value} m error",
-      "error_unknown": "error unknown"
+      "error_unknown": "error unknown",
+      "pose": "Camera {height} m high · {tilt}° tilt · {fov}° field of view"
     },
     "not_selected": "No calibration asset selected.<br>Please create a new calibration asset or choose an existing one.",
     "title": "Calibration Asset",
@@ -269,6 +295,11 @@
       "view_vid_segments": "View video segments"
     },
     "view_pitch_overlay": "View pitch lines",
+    "camera_view": {
+      "button": "Camera",
+      "title": "Camera position and field of view",
+      "hint": "The calibrated camera and its horizontal field of view on the ground (an approximation: a tilted camera sees a slightly different area). A camera in the wrong place, e.g. on the pitch or on the far side, points to badly placed points or a wrong lens."
+    },
     "frames": {
       "title": "Marked frames ({count})",
       "points": "{count} pts",
@@ -622,9 +653,26 @@
       "messages": {
         "quota_exceeded": "Your storage quota is used up. Delete videos or tracking data to free space.",
         "file_too_large": "The file is larger than the size allowed for your account.",
-        "wrong_file_extension": "This file type is not supported. Videos must be .mp4, .m4v, .mov, .mkv, .webm, .avi, .mts, .m2ts or .ogv files.",
+        "wrong_file_extension": "This file type is not supported.",
         "downloading_error": "The file could not be stored on the server. Please try again.",
-        "unknown": "The upload failed. Please try again."
+        "database_error": "The upload could not be saved. Please try again.",
+        "not_exist": "The video no longer exists or you have no access to it.",
+        "unknown": "The upload failed. Please try again.",
+        "video_upload": {
+          "wrong_file_extension": "This file type is not supported. Videos must be .mp4, .m4v, .mov, .mkv, .webm, .avi, .mts, .m2ts or .ogv files."
+        },
+        "tracking_data_upload": {
+          "wrong_file_extension": "This file type is not supported. Tracking data and metadata must be .csv or .xml files.",
+          "missing_values": "A file is missing. Select a tracking data file; DFL data also needs its metadata file.",
+          "validation_error": "The upload settings don't fit this video. Kinexon data, for example, needs the video's pitch size (length and width).",
+          "unknown": "The tracking data upload failed. Please try again."
+        },
+        "timeline_import": {
+          "wrong_file_extension": "This file type is not supported. Timelines can only be imported from .eaf (ELAN) files.",
+          "unknown": "The timeline import failed. Please check the file and try again."
+        },
+        "network_error": "No connection to the server. Please check your network and try again.",
+        "internal_error": "The server ran into an error. Please try again later."
       }
     },
     "admin": {
@@ -678,6 +726,7 @@
     },
     "delete_account": {
       "title": "Delete Account",
+      "error": "The account could not be deleted. Please try again.",
       "success": "Account successfully deleted"
     },
     "video": {
@@ -824,12 +873,9 @@
     },
     "plugin": {
       "title": "Plugins",
-      "search": "Search Plugin",
+      "batch_hint": "Runs the plugin once for each of the {n} selected videos. Only plugins that don't need anything of one particular video (a tracking run, a calibration, position data) are offered here; the others are on the cards of the analysis view.",
+      "batch_none": "None of the batch plugins can run right now.",
       "select": "Select Plugin",
-      "groups": {
-        "aggregation": "Timeline Aggregation",
-        "tracking": "Player and Object Tracking"
-      },
       "status": {
         "unknown": "UNKNOWN",
         "error": "ERROR",
@@ -1202,7 +1248,25 @@
         "entries": "{n} entries",
         "file": "File",
         "parameters_more": "Show all {n} parameters",
-        "parameters_less": "Show fewer"
+        "parameters_less": "Show fewer",
+        "result": {
+          "title": "Result",
+          "reprojection_error": "Error on the clicked points",
+          "position": "Camera position (x / y)",
+          "height": "Camera height",
+          "tilt": "Tilt below the horizon",
+          "heading": "Viewing direction",
+          "fov": "Horizontal field of view",
+          "markings": "Pitch markings used",
+          "dropped_markings": "Markings left out",
+          "line_rms": "Line RMS",
+          "arc_rms": "Arc RMS",
+          "pose_rmse": "Pose RMSE",
+          "valid_fraction": "Image covered by the lens model",
+          "none": "none",
+          "pose_hint": "Position in metres from the pitch corner the top view starts at (x along the length, y along the width); a camera in the stands lies outside the pitch, i.e. below 0 or beyond its size. Viewing direction 0° = along the length.",
+          "no_pose": "No camera pose: without a lens (profile or solved from the video) it can't be computed."
+        }
       }
     },
     "tutorial": {
@@ -1364,7 +1428,7 @@
       },
       "rename": {
         "title": "Rename Position Data",
-        "name": "Calibration Asset name",
+        "name": "Position data name",
         "success": "Position data successfully renamed"
       },
       "delete": {

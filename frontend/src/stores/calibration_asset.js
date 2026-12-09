@@ -1869,11 +1869,22 @@ export const useCalibrationAssetStore = defineStore(
           params.video_id = playerStore.videoId;
         }
         const res = await axios.get(`${config.API_LOCATION}/calibration_assets/list`, { params });
-        if (res.data.status === "ok") {
-          calibrationAssetsList.value = res.data.entries;
-        }
+        calibrationAssetsList.value = res.data.entries;
       } catch (error) {
         console.error("Failed to list calibration assets:", error);
+      }
+    };
+    // The calibration assets of any video, returned rather than stored: the gallery's camera & lens dialog asks for
+    // a video that isn't open, and must not replace the analysis view's list. [] on failure.
+    const fetchCalibrationAssetsForVideo = async (videoId) => {
+      try {
+        const res = await axios.get(`${config.API_LOCATION}/calibration_assets/list`, {
+          params: { video_id: videoId },
+        });
+        return res.data.entries;
+      } catch (error) {
+        console.error("Failed to list calibration assets:", error);
+        return [];
       }
     };
     // Picks which of an asset's calibrations is applied. Every run over an asset keeps its own
@@ -1885,10 +1896,6 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/calibration/activate`, {
           id: calibrationId,
         });
-        if (res.data.status !== "ok") {
-          console.error("Failed to activate the calibration:", res.data);
-          return false;
-        }
         const entry = res.data.entry;
         calibrationAssetsList.value = Object.values(calibrationAssetsList.value).map((asset) =>
           asset.id === entry.id ? entry : asset
@@ -1975,11 +1982,11 @@ export const useCalibrationAssetStore = defineStore(
 
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/create`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetSaveSuccess.value = true;
-          isAssetEdited.value = false;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetSaveSuccess.value = true;
+        isAssetEdited.value = false;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to create the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
@@ -1997,11 +2004,11 @@ export const useCalibrationAssetStore = defineStore(
       };
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/update`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetUpdateSuccess.value = true;
-          isAssetEdited.value = false;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetUpdateSuccess.value = true;
+        isAssetEdited.value = false;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to update the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
@@ -2012,10 +2019,10 @@ export const useCalibrationAssetStore = defineStore(
       const params = { id };
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/delete`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetDeleteSuccess.value = true;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetDeleteSuccess.value = true;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to delete the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
@@ -2084,13 +2091,19 @@ export const useCalibrationAssetStore = defineStore(
           points: points.slice(start, start + PROJECT_CHUNK_POINTS),
           direction,
         });
-        if (res.data.status !== "ok") {
-          throw new Error(`calibration_assets/project: ${res.data.type ?? res.data.status}`);
-        }
         projected.push(...res.data.points);
       }
       return projected;
     };
+
+    // The active calibration's camera pose (position, height, tilt, heading, field of view), mirrored onto the
+    // asset; null without a lens. Shown by ModalCameraView.vue.
+    const cameraPose = computed(() => {
+      const asset = Object.values(calibrationAssetsList.value).find(
+        (item) => item.id === calibrationAssetId.value
+      );
+      return asset?.camera_pose ?? null;
+    });
 
     // Projected pitch lines and markers, the main feedback on calibration quality; on whenever calibration mode is entered.
     const showPitchOverlay = ref(true);
@@ -2108,7 +2121,7 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.get(`${config.API_LOCATION}/calibration_assets/overlay`, {
           params: { id: calibrationAssetId.value },
         });
-        if (res.data.status === "ok" && key === calibrationKey.value) {
+        if (key === calibrationKey.value) {
           calibrationOverlay.value = { markings: res.data.markings, objects: res.data.objects };
         }
       } catch (error) {
@@ -2183,6 +2196,7 @@ export const useCalibrationAssetStore = defineStore(
       toggleVideoAsset,
       hoveredVideoObject,
       calibrationAssetsList,
+      fetchCalibrationAssetsForVideo,
       calibrationAssetId,
       createCalibrationAsset,
       loadCalibrationAsset,
@@ -2199,6 +2213,7 @@ export const useCalibrationAssetStore = defineStore(
       calibrationKey,
       projectPoints,
       showPitchOverlay,
+      cameraPose,
       togglePitchOverlay,
       calibrationOverlay,
       pitchOverlay,

@@ -96,26 +96,26 @@ export const useTimelineSegmentStore = () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/timeline/segment/annotate`, params);
-      if (res.data.status === "ok") {
-        const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
-        const annotationCategoryStore = useAnnotationCategoryStore();
-        const annotationStore = useAnnotationStore();
+      const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
+      const annotationCategoryStore = useAnnotationCategoryStore();
+      const annotationStore = useAnnotationStore();
 
-        timelineSegmentAnnotationStore.deleteFromStore(
-          res.data.timeline_segment_annotation_deleted
-        );
-        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      timelineSegmentAnnotationStore.deleteFromStore(
+        res.data.timeline_segment_annotation_deleted
+      );
+      timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
 
-        annotationCategoryStore.addToStore(res.data.annotation_category_added);
-        annotationStore.addToStore(res.data.annotation_added);
+      annotationCategoryStore.addToStore(res.data.annotation_category_added);
+      annotationStore.addToStore(res.data.annotation_added);
 
-        const timelineStore = useTimelineStore();
-        timelineSegmentIds.forEach((e) => {
-          timelineStore.notifyChanges({
-            timelineIds: [get(e).timeline_id],
-          });
+      const timelineStore = useTimelineStore();
+      timelineSegmentIds.forEach((e) => {
+        timelineStore.notifyChanges({
+          timelineIds: [get(e).timeline_id],
         });
-      }
+      });
+    } catch (error) {
+      console.error("Failed to annotate the segments:", error);
     } finally {
       isLoading.value = false;
     }
@@ -147,25 +147,25 @@ export const useTimelineSegmentStore = () => {
         `${config.API_LOCATION}/timeline/segment/annotate/range`,
         params
       );
-      if (res.data.status === "ok") {
-        const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
-        const annotationCategoryStore = useAnnotationCategoryStore();
-        const annotationStore = useAnnotationStore();
+      const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
+      const annotationCategoryStore = useAnnotationCategoryStore();
+      const annotationStore = useAnnotationStore();
 
-        deleteFromStore(res.data.timeline_segment_deleted);
-        addToStore(res.data.timeline_segment_added);
+      deleteFromStore(res.data.timeline_segment_deleted);
+      addToStore(res.data.timeline_segment_added);
 
-        annotationCategoryStore.addToStore(res.data.annotation_category_added);
-        annotationStore.addToStore(res.data.annotation_added);
+      annotationCategoryStore.addToStore(res.data.annotation_category_added);
+      annotationStore.addToStore(res.data.annotation_added);
 
-        timelineSegmentAnnotationStore.deleteFromStore(
-          res.data.timeline_segment_annotation_deleted
-        );
-        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      timelineSegmentAnnotationStore.deleteFromStore(
+        res.data.timeline_segment_annotation_deleted
+      );
+      timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
 
-        const timelineStore = useTimelineStore();
-        timelineStore.notifyChanges({ timelineIds: [timelineId] });
-      }
+      const timelineStore = useTimelineStore();
+      timelineStore.notifyChanges({ timelineIds: [timelineId] });
+    } catch (error) {
+      console.error("Failed to annotate the range:", error);
     } finally {
       isLoading.value = false;
     }
@@ -191,27 +191,27 @@ export const useTimelineSegmentStore = () => {
         `${config.API_LOCATION}/timeline/segment/annotation/toggle`,
         params
       );
-      if (res.data.status === "ok") {
-        if ("annotation_added" in res.data) {
-          annotationStore.addToStore(res.data.annotation_added);
-        }
-        if ("annotation_category_added" in res.data) {
-          annotationCategoryStore.addToStore(res.data.annotation_category_added);
-        }
-        if ("timeline_segment_annotation_deleted" in res.data) {
-          timelineSegmentAnnotationStore.deleteFromStore(
-            res.data.timeline_segment_annotation_deleted
-          );
-        }
-        if ("timeline_segment_annotation_added" in res.data) {
-          timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
-        }
-
-        const timelineStore = useTimelineStore();
-        timelineStore.notifyChanges({
-          timelineIds: [get(timelineSegmentId).timeline_id],
-        });
+      if ("annotation_added" in res.data) {
+        annotationStore.addToStore(res.data.annotation_added);
       }
+      if ("annotation_category_added" in res.data) {
+        annotationCategoryStore.addToStore(res.data.annotation_category_added);
+      }
+      if ("timeline_segment_annotation_deleted" in res.data) {
+        timelineSegmentAnnotationStore.deleteFromStore(
+          res.data.timeline_segment_annotation_deleted
+        );
+      }
+      if ("timeline_segment_annotation_added" in res.data) {
+        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      }
+
+      const timelineStore = useTimelineStore();
+      timelineStore.notifyChanges({
+        timelineIds: [get(timelineSegmentId).timeline_id],
+      });
+    } catch (error) {
+      console.error("Failed to toggle the annotation:", error);
     } finally {
       isLoading.value = false;
     }
@@ -230,20 +230,20 @@ export const useTimelineSegmentStore = () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/timeline/segment/split`, params);
-      if (res.data.status === "ok") {
-        const timelineId = get(timelineSegmentId).timeline_id;
-        const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
+      const timelineId = get(timelineSegmentId).timeline_id;
+      const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
 
-        timelineSegmentAnnotationStore.deleteFromStore(
-          res.data.timeline_segment_annotation_deleted
-        );
-        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
-        deleteFromStore(res.data.timeline_segment_deleted);
-        addToStore(res.data.timeline_segment_added);
+      timelineSegmentAnnotationStore.deleteFromStore(
+        res.data.timeline_segment_annotation_deleted
+      );
+      timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      deleteFromStore(res.data.timeline_segment_deleted);
+      addToStore(res.data.timeline_segment_added);
 
-        const timelineStore = useTimelineStore();
-        timelineStore.notifyChanges({ timelineIds: [timelineId] });
-      }
+      const timelineStore = useTimelineStore();
+      timelineStore.notifyChanges({ timelineIds: [timelineId] });
+    } catch (error) {
+      console.error("Failed to split the segment:", error);
     } finally {
       isLoading.value = false;
     }
@@ -261,21 +261,21 @@ export const useTimelineSegmentStore = () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/timeline/segment/merge`, params);
-      if (res.data.status === "ok") {
-        const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
+      const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
 
-        timelineSegmentAnnotationStore.deleteFromStore(
-          res.data.timeline_segment_annotation_deleted
-        );
-        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      timelineSegmentAnnotationStore.deleteFromStore(
+        res.data.timeline_segment_annotation_deleted
+      );
+      timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
 
-        const timelineStore = useTimelineStore();
-        const timelineIds = [...new Set(timelineSegmentIds.map((id) => get(id).timeline_id))];
-        timelineStore.notifyChanges({ timelineIds: timelineIds });
+      const timelineStore = useTimelineStore();
+      const timelineIds = [...new Set(timelineSegmentIds.map((id) => get(id).timeline_id))];
+      timelineStore.notifyChanges({ timelineIds: timelineIds });
 
-        deleteFromStore(res.data.timeline_segment_deleted);
-        addToStore(res.data.timeline_segment_added);
-      }
+      deleteFromStore(res.data.timeline_segment_deleted);
+      addToStore(res.data.timeline_segment_added);
+    } catch (error) {
+      console.error("Failed to merge the segments:", error);
     } finally {
       isLoading.value = false;
     }
@@ -305,9 +305,9 @@ export const useTimelineSegmentStore = () => {
     }
     try {
       const res = await axios.get(`${config.API_LOCATION}/timeline/segment/list`, { params });
-      if (res.data.status === "ok") {
-        updateStore(res.data.entries);
-      }
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list segments:", error);
     } finally {
       isLoading.value = false;
     }

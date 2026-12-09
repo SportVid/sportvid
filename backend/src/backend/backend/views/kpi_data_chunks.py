@@ -21,8 +21,6 @@ _kpi_data_cache = {}
 
 
 class PluginRunResultKpiChunk(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """
     Serves KPI data in paginated chunks.
 

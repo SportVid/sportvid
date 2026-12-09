@@ -1496,6 +1496,69 @@ export function pitchFilterParams() {
   return { parameters, optionalParameters };
 }
 
+// Timeline plugins. Their timeline selects offer what all of the dialog's videos have in common, by
+// name: the value is { timeline_ids, video_ids }, which submitPlugin narrows down to each video's own ID.
+export function aggregateScalarParams() {
+  const { t } = useI18n();
+  const parameters = ref([
+    {
+      field: "text_field",
+      name: "timeline",
+      value: t("modal.plugin.aggregation.timeline_name"),
+      text: t("modal.plugin.timeline_name"),
+    },
+    {
+      field: "select_scalar_timelines",
+      name: "timeline_ids",
+      text: t("modal.plugin.scalar_timeline_name"),
+      hint: t("modal.plugin.scalar_timeline_hint"),
+    },
+    {
+      field: "buttongroup",
+      text: t("modal.plugin.aggregation.method"),
+      name: "aggregation",
+      value: 0,
+      buttons: [
+        t("modal.plugin.aggregation.logical_or"),
+        t("modal.plugin.aggregation.logical_and"),
+        t("modal.plugin.aggregation.mean"),
+        t("modal.plugin.aggregation.prod"),
+      ],
+    },
+  ]);
+  return { parameters, optionalParameters: ref([]) };
+}
+
+export function invertScalarParams() {
+  const { t } = useI18n();
+  const parameters = ref([
+    {
+      field: "text_field",
+      name: "timeline",
+      value: t("modal.plugin.invert.timeline_name"),
+      text: t("modal.plugin.timeline_name"),
+    },
+    {
+      field: "select_scalar_timeline",
+      name: "scalar_timeline_id",
+      text: t("modal.plugin.scalar_timeline_name"),
+      hint: t("modal.plugin.scalar_timeline_hint"),
+    },
+  ]);
+  return { parameters, optionalParameters: ref([]) };
+}
+
+// A timeline select's value for one video: the grouped { timeline_ids, video_ids } of the selects above
+// becomes that video's timeline ID (a list of them for timeline_ids).
+function timelineValueForVideo(name, value, videoId) {
+  const pick = (group) => group?.timeline_ids?.[group.video_ids.indexOf(videoId)];
+  if (name === "scalar_timeline_id" && value?.video_ids) return pick(value);
+  if (name === "timeline_ids" && Array.isArray(value) && value.some((v) => v?.video_ids)) {
+    return value.map(pick);
+  }
+  return value;
+}
+
 export function submitPlugin(plugin, parameters, videoId) {
   const pluginRunStore = usePluginRunStore();
   // `uiOnly` fields drive the dialog rather than the plugin and never go into the payload (the
@@ -1531,7 +1594,9 @@ export function submitPlugin(plugin, parameters, videoId) {
   }
 
   const mappedParameters = ungrouped.map((p) =>
-    "file" in p ? { name: p.name, file: p.file } : { name: p.name, value: p.value }
+    "file" in p
+      ? { name: p.name, file: p.file }
+      : { name: p.name, value: timelineValueForVideo(p.name, p.value, videoId) }
   );
   for (const [name, value] of Object.entries(grouped)) {
     mappedParameters.push({ name, value });
@@ -1540,18 +1605,63 @@ export function submitPlugin(plugin, parameters, videoId) {
   return pluginRunStore.submit({ plugin, parameters: mappedParameters, videoId });
 }
 
-// The forms a run can be started again with from the status list (ModalStatus' restart), by run type; `texts` is
-// the modal.plugin.<texts>.{plugin_name, plugin_description} the dialog shows. Types without a form here (uploads,
-// the batch dialog's plugins) can't be restarted there.
-export const PLUGIN_FORMS = {
-  object_tracker: { factory: objectTrackerParams, texts: "object_tracker" },
-  calibration_static_dlt: { factory: calibrationParams, texts: "calibration" },
-  calibration_lens_solve: { factory: calibrationParams, texts: "calibration" },
-  pitch_filter: { factory: pitchFilterParams, texts: "pitch_filter" },
-  team_clustering: { factory: teamClusteringParams, texts: "team_clustering" },
-  osnet_reid: { factory: osnetReidParams, texts: "osnet_reid" },
-  kpi_computation: { factory: kpiComputationParams, texts: "kpi_computation" },
+// Every plugin type the user gets to see, by backend type -- the one place a new plugin is registered in the
+// frontend (docs/guidelines/plugin-frontend.md):
+// - `texts`: its modal.plugin.<texts>.{plugin_name, plugin_description}; the name is also what the status
+//   list and the app bar show for its runs (pluginNameKey).
+// - `factory`: its form (ModalPluginRun). Types with one can be started again from the status list.
+// - `icon`: shown in the batch dialog.
+// - `batch`: offered in the batch dialog (ModalPlugin, several videos of the gallery at once). Only plugins
+//   whose form picks nothing of one particular video (a tracker run, a calibration asset, position data):
+//   those selects read the video open in the analysis view, which the gallery doesn't have.
+// - `restart: false`: has a form, but can't be pre-filled from a run (the timeline selects hold
+//   { timeline_ids, video_ids }, a run only the ID).
+// Which of them can run right now is the backend's answer (plugin/available).
+export const PLUGINS = {
+  object_tracker: {
+    texts: "object_tracker",
+    factory: objectTrackerParams,
+    icon: "mdi-radar",
+    batch: true,
+  },
+  // Both are "the" camera calibration to the user (which one runs follows from the lens profile);
+  // ModalStatus names the method that was actually used.
+  calibration_static_dlt: { texts: "calibration", factory: calibrationParams, icon: "mdi-camera-enhance" },
+  calibration_lens_solve: { texts: "calibration", factory: calibrationParams, icon: "mdi-camera-iris" },
+  pitch_filter: { texts: "pitch_filter", factory: pitchFilterParams, icon: "mdi-vector-polygon" },
+  team_clustering: { texts: "team_clustering", factory: teamClusteringParams, icon: "mdi-account-group" },
+  osnet_reid: { texts: "osnet_reid", factory: osnetReidParams, icon: "mdi-account-search" },
+  kpi_computation: { texts: "kpi_computation", factory: kpiComputationParams, icon: "mdi-chart-line" },
+  aggregate_scalar: {
+    texts: "aggregation",
+    factory: aggregateScalarParams,
+    icon: "mdi-sigma",
+    batch: true,
+    restart: false,
+  },
+  invert_scalar: {
+    texts: "invert",
+    factory: invertScalarParams,
+    icon: "mdi-numeric-negative-1",
+    batch: true,
+    restart: false,
+  },
+  // started by an upload, no form
+  posdata_convert: { texts: "posdata_convert" },
+  thumbnail: { texts: "thumbnail" },
 };
+
+// The forms a run can be started again with from the status list (ModalStatus' restart), by run type.
+export const PLUGIN_FORMS = Object.fromEntries(
+  Object.entries(PLUGINS).filter(([, p]) => p.factory && p.restart !== false)
+);
+
+// The plugins of the batch dialog, as [type, entry].
+export const BATCH_PLUGINS = Object.entries(PLUGINS).filter(([, p]) => p.batch);
+
+// The locale key of a plugin type's display name, or null for a type that isn't registered.
+export const pluginNameKey = (type) =>
+  PLUGINS[type] ? `modal.plugin.${PLUGINS[type].texts}.plugin_name` : null;
 
 // The form value a field had in a submission (the inverse of submitPlugin), undefined if it wasn't in it.
 function submittedValue(values, p) {

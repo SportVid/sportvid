@@ -134,34 +134,34 @@ export const useBboxesStore = defineStore(
           `${config.API_LOCATION}/position_data/bboxes/edit`,
           params.value
         );
-        if (res.data.status === "ok") {
-          // Route the refresh to whichever plugin run was actually edited, so the
-          // merged view (VideoPlayer overlay + TopView) reflects the change without
-          // dropping the other run's data.
-          if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
-            topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
-          } else if (
-            topViewStore.teamClusteringRunId ||
-            topViewStore.reidRunId ||
-            topViewStore.pitchFilterRunId
-          ) {
-            // The response is un-merged data: patch the edit onto the merged copy instead (docs/components/frontend/data-stores.md, Merges).
-            topViewStore.applyLocalBboxEdit(bboxDataAsDisplayed);
-          } else {
-            bboxMetaData.value = res.data.entry.meta_data ?? null;
-            topViewStore.transformBBoxToPositionDataTopView(
-              calibrationAssetStore.calibrationAssetId,
-              bboxPluginRunId.value,
-              res.data.entry.bboxes
-            );
-          }
-
-          if (bboxData.applyAllPlayerId || bboxData.applyAllTeamId) {
-            bboxDataUpdateSuccess.value = true;
-          } else {
-            bboxDataSingleUpdateSuccess.value = true;
-          }
+        // Route the refresh to whichever plugin run was actually edited, so the
+        // merged view (VideoPlayer overlay + TopView) reflects the change without
+        // dropping the other run's data.
+        if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
+          topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
+        } else if (
+          topViewStore.teamClusteringRunId ||
+          topViewStore.reidRunId ||
+          topViewStore.pitchFilterRunId
+        ) {
+          // The response is un-merged data: patch the edit onto the merged copy instead (docs/components/frontend/data-stores.md, Merges).
+          topViewStore.applyLocalBboxEdit(bboxDataAsDisplayed);
+        } else {
+          bboxMetaData.value = res.data.entry.meta_data ?? null;
+          topViewStore.transformBBoxToPositionDataTopView(
+            calibrationAssetStore.calibrationAssetId,
+            bboxPluginRunId.value,
+            res.data.entry.bboxes
+          );
         }
+
+        if (bboxData.applyAllPlayerId || bboxData.applyAllTeamId) {
+          bboxDataUpdateSuccess.value = true;
+        } else {
+          bboxDataSingleUpdateSuccess.value = true;
+        }
+      } catch (error) {
+        console.error("Failed to edit the boxes:", error);
       } finally {
         isLoading.value = false;
       }
@@ -197,32 +197,32 @@ export const useBboxesStore = defineStore(
           `${config.API_LOCATION}/position_data/bboxes/delete`,
           params.value
         );
-        if (res.data.status === "ok") {
-          if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
-            topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
-          } else if (
-            topViewStore.teamClusteringRunId ||
-            topViewStore.reidRunId ||
-            topViewStore.pitchFilterRunId
-          ) {
-            // See the matching branch in updateBboxData above for why the merged copy is
-            // patched locally instead of being replaced by the server's raw response.
-            topViewStore.applyLocalBboxDelete(bboxDataAsDisplayed);
-          } else {
-            bboxMetaData.value = res.data.entry.meta_data ?? null;
-            topViewStore.transformBBoxToPositionDataTopView(
-              calibrationAssetStore.calibrationAssetId,
-              bboxPluginRunId.value,
-              res.data.entry.bboxes
-            );
-          }
-
-          if (bboxData.applyAllPlayerId || bboxData.applyAllTeamId) {
-            bboxDataDeleteSuccess.value = true;
-          } else {
-            bboxDataSingleDeleteSuccess.value = true;
-          }
+        if (bboxData.objectTrackerRunId === bboxBallPluginRunId.value) {
+          topViewStore.refreshBallBboxData(res.data.entry.bboxes, res.data.entry.meta_data);
+        } else if (
+          topViewStore.teamClusteringRunId ||
+          topViewStore.reidRunId ||
+          topViewStore.pitchFilterRunId
+        ) {
+          // See the matching branch in updateBboxData above for why the merged copy is
+          // patched locally instead of being replaced by the server's raw response.
+          topViewStore.applyLocalBboxDelete(bboxDataAsDisplayed);
+        } else {
+          bboxMetaData.value = res.data.entry.meta_data ?? null;
+          topViewStore.transformBBoxToPositionDataTopView(
+            calibrationAssetStore.calibrationAssetId,
+            bboxPluginRunId.value,
+            res.data.entry.bboxes
+          );
         }
+
+        if (bboxData.applyAllPlayerId || bboxData.applyAllTeamId) {
+          bboxDataDeleteSuccess.value = true;
+        } else {
+          bboxDataSingleDeleteSuccess.value = true;
+        }
+      } catch (error) {
+        console.error("Failed to delete the boxes:", error);
       } finally {
         isLoading.value = false;
       }
@@ -232,6 +232,7 @@ export const useBboxesStore = defineStore(
     // used by topViewStore.mergeTeamAssignment to permanently bake a team_clustering merge
     // into the run itself (see that function's comment for why: team_clustering writes into
     // its own separate plugin run and never touches the tracker's stored data on its own).
+    // Rejects when the request fails; the caller keeps the merge client-side then.
     const replaceBboxData = async (objectTrackerRunId, bboxesJson) => {
       const res = await axios.post(`${config.API_LOCATION}/position_data/bboxes/replace`, {
         object_tracker_run_id: objectTrackerRunId,

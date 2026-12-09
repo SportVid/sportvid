@@ -156,9 +156,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/video/list`);
-      if (res.data.status === "ok") {
-        replaceStore(res.data.entries);
-      }
+      replaceStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list videos:", error);
     } finally {
       isLoading.value = false;
     }
@@ -175,9 +175,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/video/rename`, params);
-      if (res.data.status === "ok") {
-        renameSuccess.value = true;
-      }
+      renameSuccess.value = true;
+    } catch (error) {
+      console.error("Failed to rename the video:", error);
     } finally {
       isLoading.value = false;
     }
@@ -191,9 +191,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/video/delete`, params);
-      if (res.data.status === "ok") {
-        deleteFromStore([videoId]);
-      }
+      deleteFromStore([videoId]);
+    } catch (error) {
+      console.error("Failed to delete the video:", error);
     } finally {
       isLoading.value = false;
     }

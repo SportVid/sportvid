@@ -14,7 +14,7 @@
 
         <Parameters
           :parameters="parameters"
-          :videoIds="[videoId]"
+          :videoIds="targetVideoIds"
           @create-calibration="onCreateCalibration"
           @select-calibration="onSelectCalibration"
         />
@@ -34,7 +34,7 @@
             </v-expansion-panel-title>
 
             <v-expansion-panel-text>
-              <Parameters :parameters="optionalParameters" :videoIds="[videoId]" />
+              <Parameters :parameters="optionalParameters" :videoIds="targetVideoIds" />
             </v-expansion-panel-text>
           </v-expansion-panel>
         </v-expansion-panels>
@@ -94,6 +94,12 @@ const props = defineProps({
   description: String,
   paramsFactory: Function,
   videoId: [String, Number],
+  // Batch (ModalPlugin): the run is started once per video. Only for forms that pick nothing of one
+  // particular video (PLUGINS' `batch`); without it the run is for `videoId`.
+  videoIds: {
+    type: Array,
+    default: null,
+  },
   runButtonDataTour: {
     type: String,
     default: undefined,
@@ -145,6 +151,7 @@ const visibleOptionalParameters = computed(
   () => optionalParameters.value?.filter((p) => !p.hidden && !p.simpleHidden) ?? []
 );
 const activePlugin = computed(() => derivedPlugin?.value ?? props.plugin);
+const targetVideoIds = computed(() => (props.videoIds?.length ? props.videoIds : [props.videoId]));
 
 // `required` parameters (the calibration asset) need a value before the run can start, a `validate`d one a
 // valid value (the pitch filter's play area); hidden ones are skipped.
@@ -165,10 +172,15 @@ const run = async () => {
     // the run starts, since the backend task reads it from there (and it decides which calibration
     // plugin runs). If it can't be saved the run is not started.
     if (!(await applyLensProfileSelection(allParams.value, props.videoId))) return;
-    const res = await submitPlugin(activePlugin.value, allParams.value, props.videoId);
+    const results = await Promise.all(
+      targetVideoIds.value.map((id) => submitPlugin(activePlugin.value, allParams.value, id))
+    );
+    // A run that couldn't be started keeps the dialog open (the store has logged why).
+    if (results.some((r) => r?.status !== "ok")) return;
+    const res = results[0];
     // The old run only goes once its replacement is queued; a restart that failed to start
     // leaves it in place.
-    if (props.restartRunId && res?.status === "ok") {
+    if (props.restartRunId) {
       await pluginRunStore.deletePlugins({ ids: [props.restartRunId], quiet: true });
     }
     dialog.value = false;

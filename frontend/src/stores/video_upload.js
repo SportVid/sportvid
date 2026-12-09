@@ -1,4 +1,4 @@
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 import { useVideoStore } from "@/stores/video";
 import { useErrorStore } from "@/stores/error";
@@ -33,15 +33,12 @@ export const useVideoUploadStore = defineStore("videoUpload", () => {
         onUploadProgress,
       });
 
-      if (res.data.status === "ok") {
-        res.data.entries.forEach((entry) => {
-          videoStore.addToStore(entry);
-        });
-      }
+      res.data.entries.forEach((entry) => {
+        videoStore.addToStore(entry);
+      });
     } catch (error) {
       const errorStore = useErrorStore();
-      // no response (network error) or an error without a type still opens the dialog
-      errorStore.setError("video_upload", error.response?.data?.type || "unknown");
+      errorStore.setError("video_upload", errorBody(error).type);
     } finally {
       finish();
     }

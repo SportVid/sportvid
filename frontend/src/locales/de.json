@@ -12,6 +12,7 @@
   "terms_of_use": {
     "title": "Nutzungsbedingungen",
     "text": "Durch die Nutzung von SportVid erklären Sie sich mit den folgenden Bedingungen einverstanden: <ol style=\"margin-left:20px; line-height:1.5;\"><li>Zustimmung zur Verwendung hochgeladener und eingereichter Videos und Daten zu wissenschaftlichen Forschungszwecken.</li><li>Zustimmung, dass andere Benutzer nach Videos suchen dürfen.</li><li>...</li></ol>",
+    "last_updated": "<em>Zuletzt aktualisiert: 4. Februar 2026</em>",
     "confirmation": "Stimmen Sie den {title} zu?"
   },
   "legal_notice": {
@@ -19,11 +20,17 @@
     "text": "<h3>Angaben gemäß § 5 Digitale-Dienste-Gesetz (DDG)</h3><p>Deutsche Sporthochschule Köln<br>Körperschaft des öffentlichen Rechts<br>Am Sportpark Müngersdorf 6<br>50933 Köln</p><p>Vertreten durch den Rektor:<br>Univ.-Prof. Dr. Ansgar Thiel</p><h3>Kontakt</h3><p>Telefon: +49 221 4982-0<br>Telefax: +49 221 4982-8330<br>E-Mail: {'infopoint@dshs-koeln.de'}</p><h3>Umsatzsteuer-ID</h3><p>Umsatzsteuer-Identifikationsnummer gemäß § 27a UStG: DE 123 474 626</p><h3>Zuständige Aufsichtsbehörde</h3><p>Ministerium für Kultur und Wissenschaft des Landes Nordrhein-Westfalen<br>Völklinger Straße 49<br>40221 Düsseldorf</p><h3>Verantwortlich für den Inhalt gemäß § 18 Abs. 2 Medienstaatsvertrag (MStV)</h3><p>Univ.-Prof. Dr. Daniel Memmert<br>Institut für Trainingswissenschaft und Sportinformatik<br>Deutsche Sporthochschule Köln<br>Am Sportpark Müngersdorf 6<br>50933 Köln<br>E-Mail: {'its@dshs-koeln.de'}</p><h3>Über das Projekt SportVid</h3><p>SportVid ist ein von der Deutschen Forschungsgemeinschaft (DFG) gefördertes Kooperationsprojekt der Deutschen Sporthochschule Köln und der Philipps-Universität Marburg.</p><p>Projektleitung:<br>Univ.-Prof. Dr. Daniel Memmert, Institut für Trainingswissenschaft und Sportinformatik, Deutsche Sporthochschule Köln<br>Prof. Dr. Ralph Ewerth, Philipps-Universität Marburg</p><h3>Haftung für Inhalte und Links</h3><p>Trotz sorgfältiger inhaltlicher Kontrolle übernehmen wir keine Haftung für die Inhalte externer Links. Für den Inhalt der verlinkten Seiten sind ausschließlich deren Betreiber verantwortlich.</p>",
     "last_updated": "<em>Stand: 11. August 2026</em>"
   },
+  "guidelines": {
+    "title": "Leitfaden",
+    "tutorial_hint_loggedin": "Für alle wichtigen Arbeitsabläufe gibt es interaktive Schritt-für-Schritt-Tutorials.",
+    "tutorial_hint_btn": "Tutorials öffnen",
+    "tutorial_hint_loggedout": "Für alle wichtigen Arbeitsabläufe gibt es interaktive Schritt-für-Schritt-Tutorials. Melden Sie sich an und klicken Sie oben rechts auf das <i class=\"mdi mdi-school\" style=\"font-size:18px; vertical-align:middle;\"></i>-Symbol, um zu beginnen.",
+    "text": "<ol><li><strong>Erste Schritte</strong><ol><li>Registrieren Sie sich oder melden Sie sich bei Ihrem SportVid-Konto an.</li><li>Laden Sie ein Spiel- oder Trainingsvideo hoch (mp4, mov, mkv und weitere gängige Formate).</li></ol></li><li><strong>Positionsdaten erhalten</strong><ol><li>Führen Sie das <strong>Object-Tracker-Plugin</strong> aus, um Spieler und Ball im Video automatisch zu erkennen und Bounding-Box-Tracks zu erzeugen.</li><li>Mit dem <strong>DLT+RANSAC-Plugin</strong> berechnen Sie durch das Annotieren von Landmarken auf dem Spielfeld eine Homographie-Matrix für die Projektion in die Draufsicht.</li><li>Nach der Kalibrierung können Positionsdaten auf dem Spielfeld in der Draufsicht angezeigt werden.</li><li>Alternativ können Sie Positionsdaten manuell hochladen, wenn sie bereits in einem unterstützten Format vorliegen.</li></ol></li><li><strong>Metrikberechnung</strong><ol><li>Führen Sie das <strong>Metrikberechnungs-Plugin</strong> auf vorhandenen Positionsdaten aus, um Metriken wie zurückgelegte Distanz, Geschwindigkeit und Beschleunigung pro Spieler zu berechnen.</li><li>Wählen Sie die Quelle der Positionsdaten und konfigurieren Sie vor dem Start optional einen Glättungsfilter für die Positionsdaten.</li></ol></li><li><strong>Visualisierungen</strong><ol><li><strong>Draufsicht:</strong> Zeigt die Spielerpositionen auf einem 2D-Spielfeld, synchron zum Video. In den Anzeigeeinstellungen können Sie Spielerbeschriftungen, Spuren und Teamfarben ein- und ausblenden.</li><li><strong>Heatmap:</strong> Zeigt die räumliche Aktivitätsdichte pro Spieler oder Team über einen wählbaren Zeitraum.</li><li><strong>Metrikdiagramme:</strong> Vergleichen Sie Spielermetriken als Tabelle oder Diagramm. Filtern Sie nach Spieler, Team oder Zeitintervall.</li></ol></li><li><strong>Exportieren</strong><ol><li>Über die Export-Schaltfläche in der App-Leiste laden Sie CSV-Dateien mit rohen oder aggregierten Positionsdaten herunter (z. B. ganzes Spiel, 1. Halbzeit, 2. Halbzeit).</li><li>In der Draufsicht, der Heatmap und den Metrikansichten können Sie Bilder oder Videoexporte speichern.</li></ol></li></ol>"
+  },
   "user": {
     "name": "Benutzername",
     "password": "Passwort",
     "email": "E-Mail",
-    "joined": "Vor {n_days} Tagen beigetreten",
     "login": {
       "title": "Anmelden",
       "text": "Noch kein Konto?",
@@ -52,7 +59,8 @@
       "complex_label": "Komplex",
       "simple_sentence": "Ich möchte einfach loslegen, ohne mich mit technischen Details zu beschäftigen. Zeig mir nur das Nötigste.",
       "complex_sentence": "Ich kenne mich mit Machine Learning / Computer Vision aus und möchte jeden Parameter selbst einstellen können."
-    }
+    },
+    "delete": {}
   },
   "button": {
     "to_timeline": "Zur Zeitleiste",
@@ -70,11 +78,17 @@
     "duplicate": "Duplizieren",
     "visualize": "Visualisieren",
     "save": "Speichern",
+    "import": "Importieren",
     "run_batch_plugin": "Batch-Plugin ausführen",
     "run_plugin": "Plugin ausführen",
     "run_plugins": "Plugins ausführen",
+    "delete_plugin_runs": "Alle Plugin-Läufe löschen",
     "upload_video": "Neues Video hochladen",
+    "settings": "Einstellungen",
+    "continue": "Weiter",
+    "admin_panel": "Admin-Bereich",
     "exit": "Beenden",
+    "add": "Hinzufügen",
     "cancel_and_delete": "Abbrechen & Löschen",
     "restart_plugin": "Neu starten"
   },
@@ -85,7 +99,7 @@
     "home": "Startseite",
     "video_view": "Videos",
     "plugin_menu": "Plugin ausführen",
-    "history_menu": "Status",
+    "status_menu": "Status",
     "shortcut_menu": "Kurzbefehle",
     "export_menu": "Exportieren",
     "user_menu": "Anmelden",
@@ -131,14 +145,6 @@
     }
   },
   "analysis_view": {
-    "tabs": {
-      "calibration": "Kalibrierung",
-      "position_data": "Positionsdaten"
-    },
-    "analysis_tabs": {
-      "calibration": "Kalibrierung",
-      "position_data": "Positionsdaten"
-    },
     "visualization_tabs": {
       "select": "Visualisierung auswählen",
       "timeline": "Timeline",
@@ -157,12 +163,6 @@
         "video": "Video",
         "topview": "Draufsicht"
       }
-    },
-    "sports": {
-      "soccer": "Fußball",
-      "handball": "Handball",
-      "basketball": "Basketball",
-      "climbing": "Klettern"
     }
   },
   "lens_profile": {
@@ -199,7 +199,14 @@
     "error_unsupported_lens_profile": "Dieses Profil benötigt mehr als das reine Fisheye-Modell und kann nicht verwendet werden.",
     "error_incompatible_resolution": "Dieses Profil passt nicht zur Auflösung des Videos.",
     "error_invalid_lens_crop": "Der gewählte Aufnahmemodus hat einen ungültigen Crop.",
-    "error_generic": "Das Objektivprofil konnte nicht zugewiesen werden."
+    "error_generic": "Das Objektivprofil konnte nicht zugewiesen werden.",
+    "rerun": {
+      "text": "Kalibrierungen dieses Videos wurden mit der bisherigen Linse berechnet. Eines seiner Kalibrierungs-Assets mit dem neuen Profil neu kalibrieren? Dabei kommt am Asset eine Kalibrierung hinzu und wird aktiv; die bisherigen bleiben erhalten und können in der Asset-Auswahl wieder gewählt werden.",
+      "run": "Neu kalibrieren",
+      "skip": "Nicht jetzt",
+      "failed": "Der Kalibrierungslauf konnte nicht gestartet werden.",
+      "calibration_count": "{n} Kalibrierung | {n} Kalibrierungen"
+    }
   },
   "calibration_asset": {
     "calibration": {
@@ -211,7 +218,8 @@
       "lens_notice": "Es konnte keine passende Linse gefunden werden, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin.",
       "lens_notice_reason": "Grund: {reason}",
       "error": "{value} m Fehler",
-      "error_unknown": "Fehler unbekannt"
+      "error_unknown": "Fehler unbekannt",
+      "pose": "Kamera {height} m hoch · {tilt}° Neigung · {fov}° Sichtfeld"
     },
     "not_selected": "Kein Kalibrierungs-Asset ausgewählt.<br>Bitte erstellen Sie ein neues Kalibrierungs-Asset oder wählen Sie ein bestehendes aus.",
     "title": "Kalibrierungs-Asset",
@@ -219,13 +227,26 @@
     "select": "Kalibrierungs-Asset auswählen",
     "create": "Neues Kalibrierungs-Asset erstellen",
     "update": "Kalibrierungs-Asset aktualisieren",
+    "object_types": {
+      "marker": "Marker",
+      "segment": "Segment"
+    },
     "marker": {
       "title": "Marker",
       "view_vid_marker": "Video-Marker anzeigen",
-      "add_ref_marker": "Referenzmarker hinzufügen",
-      "delete_ref_marker": "Referenzmarker löschen"
+      "add_custom_marker": "Eigenen Marker hinzufügen",
+      "delete_custom_marker": "Eigenen Marker löschen"
+    },
+    "segments": {
+      "title": "Segmente",
+      "view_vid_segments": "Video-Segmente anzeigen"
     },
     "view_pitch_overlay": "Spielfeldlinien anzeigen",
+    "camera_view": {
+      "button": "Kamera",
+      "title": "Kameraposition und Sichtfeld",
+      "hint": "Die kalibrierte Kamera und ihr horizontales Sichtfeld auf dem Boden (eine Näherung: eine geneigte Kamera sieht einen etwas anderen Bereich). Steht die Kamera an einer unplausiblen Stelle, etwa auf dem Spielfeld oder auf der falschen Seite, deutet das auf schlecht gesetzte Punkte oder eine falsche Linse hin."
+    },
     "frames": {
       "title": "Markierte Frames ({count})",
       "points": "{count} Pkt.",
@@ -261,8 +282,19 @@
     "display_settings": {
       "title": "Anzeigeeinstellungen",
       "view_bounding_box": "Bounding-Boxen anzeigen",
+      "view_player_id": "Spieler-IDs anzeigen",
+      "toggle_entities": "Objekte ein-/ausblenden",
       "video_sync": "Mit Video synchronisieren",
+      "entity_colors": "Objektfarben ändern",
+      "offset": "Versatz festlegen",
       "mirror_xy": "XY-Koordinaten spiegeln",
+      "area_size": "Feldgröße",
+      "set_zones": {
+        "title": "Zonen festlegen",
+        "longitudinal": "Längs",
+        "transverse": "Quer"
+      },
+      "toggle_zones": "Zonen ein-/ausblenden",
       "view_kpis": {
         "title": "Metriken anzeigen",
         "space_control": "Raumkontrolle",
@@ -273,9 +305,9 @@
         "create_new": "Neue Positionsdaten erstellen",
         "upload": "Positionsdaten hochladen",
         "select": "Positionsdaten auswählen"
-      },
-      "set_zones": "Zonen"
+      }
     },
+    "fps_deviation": "Downsampling und Interpolation führen zu einer maximalen Abweichung von Frame zu Frame von bis zu {interpErr} % gegenüber der ursprünglichen Bildrate.",
     "team_fallback_name": "Team {letter}",
     "entity_kind": {
       "player": "Spieler",
@@ -332,6 +364,14 @@
       "first_half": "Erste Halbzeit auswählen",
       "second_half": "Zweite Halbzeit auswählen"
     },
+    "timeline": {
+      "not_available": "Keine Timeline verfügbar.<br>Bitte führen Sie ein Plugin aus, das eine Timeline erzeugt.",
+      "options": {
+        "title": "Optionen",
+        "create": "Timeline erstellen",
+        "import": "Timeline importieren"
+      }
+    },
     "heatmap": {
       "not_selected": "Keine Positionsdaten ausgewählt.<br>Bitte führe das Object-Tracker-Plugin aus oder lade Positionsdaten manuell hoch.",
       "area_size": "Flächengröße",
@@ -376,9 +416,6 @@
       "no_kpi_computed": "Keine Metriken berechnet.",
       "compute_kpis": "KPIs erstellen",
       "select_kpis": "Metrik-Daten auswählen",
-      "compute": {
-        "button": "Metriken berechnen"
-      },
       "view_mode": {
         "title": "Ansicht",
         "table": "Tabelle",
@@ -433,7 +470,6 @@
       },
       "player_view": {
         "player_id": "Spieler-ID",
-        "distance": "Distanz [m]",
         "best": "Bester Wert",
         "total": "Gesamt"
       },
@@ -455,48 +491,6 @@
       }
     }
   },
-  "data": {
-    "options": {
-      "title": "Optionen",
-      "time_selection": {
-        "title": "Zeitauswahl",
-        "full_match": "Gesamtes Spiel auswählen",
-        "first_half": "Erste Halbzeit auswählen",
-        "second_half": "Zweite Halbzeit auswählen"
-      },
-      "kpi_selection": {
-        "title": "Metrikauswahl",
-        "running_distance": "Laufdistanz",
-        "running_distance_cumulative": "Laufdistanz (kumulativ)",
-        "running_distance_interval": "Laufdistanz (pro {frames} Frames)",
-        "interval_frames": "Intervall (Frames)",
-        "velocity_max": "Maximale Geschwindigkeit [m⋅s<sup>-1</sup>]",
-        "velocity_mean": "Mittlere Geschwindigkeit [m⋅s<sup>-1</sup>]",
-        "metabolic_work": "Metabolische Arbeit [J⋅kg<sup>-1</sup>]",
-        "velocity": "Geschwindigkeit [m⋅s<sup>-1</sup>]",
-        "metabolic_power": "Metabolische Leistung [W⋅kg<sup>-1</sup>]"
-      },
-      "chart_mode": {
-        "cumulative": "Kumulativ",
-        "windowed": "Pro Sekunde"
-      },
-      "team_view": {
-        "kpi": "Metrik",
-        "total": "Gesamt",
-        "average": "Durchschnitt"
-      },
-      "player_view": {
-        "best": "Bester Wert",
-        "total": "Gesamt"
-      },
-      "view": {
-        "chart_placeholder": "Diagrammansicht kommt bald."
-      }
-    }
-  },
-  "timelines": {
-    "title": "Zeitleisten"
-  },
   "timelineSegment": {
     "title": "Titel",
     "delete": "Löschen",
@@ -513,15 +507,138 @@
     "mergeright": "Rechtes Segment zusammenführen",
     "color": "Farbe"
   },
+  "tutorials": {
+    "upload_video": {
+      "video_view": "Hier werden alle hochgeladenen Videos aufgelistet. Nach dem Hochladen klicken Sie auf ein Video, um es in der Analyseansicht zu öffnen.",
+      "open_modal": "Klicken Sie hier, um den Dialog zum Hochladen von Videos zu öffnen.",
+      "fill_form": "Im Upload-Dialog wählen Sie eine Videodatei von Ihrem Computer aus und füllen die nötigen Angaben zum Video aus. Geben Sie Sportart, Liga, Altersklasse und Spielfeldmaße möglichst genau an, damit die Analyse die besten Ergebnisse liefert.",
+      "upload_video": "Alle Pflichtfelder sind ausgefüllt. Klicken Sie auf die Schaltfläche, um den Upload zu starten.",
+      "video_processing": "Ihr Video wird gerade verarbeitet. Das kann je nach Videolänge und Serverauslastung etwas dauern. Sobald die Verarbeitung abgeschlossen ist, steht es für die Analyse bereit."
+    },
+    "analyse_video": {
+      "video_view": "Hier werden alle hochgeladenen Videos aufgelistet. Klicken Sie bei einem Video auf „Analysieren“, um es in der Analyseansicht zu öffnen.",
+      "video_player": "Das ist der Videoplayer. Hier können Sie Ihr Video abspielen, anhalten und durchsuchen. Alle Visualisierungen lassen sich mit der aktuellen Wiedergabeposition synchronisieren.",
+      "top_view": "Das ist die Draufsicht. Sie zeigt Positionsdaten auf einem 2D-Spielfeld: Spieler, Laufwege und Teamzuordnungen. Mit den Bedienelementen wählen Sie, welche Daten angezeigt werden.",
+      "visualization_tabs": "Diese Tabs bieten verschiedene Blickwinkel auf Ihre Daten: Timeline für annotierte Ereignisse, Ereignisse für eine strukturierte Ereignisliste, Heatmap für die räumliche Dichte und Metriken für Leistungsdaten von Spielern und Teams.",
+      "appbar_actions": "Die Werkzeugleiste bietet schnellen Zugriff auf die wichtigsten Werkzeuge: Plugins zur Verarbeitung Ihres Videos ausführen, den Verlauf der Läufe prüfen, Annotations-Tastenkürzel verwalten und Ihre Daten exportieren."
+    },
+    "run_plugin": {
+      "position_data": "Aktionen, die Ihr Video verarbeiten, finden Sie jetzt direkt dort, wo ihr Ergebnis gebraucht wird, statt in einem zentralen Menü. Hier in der leeren Spielfeldansicht können Sie Positionsdaten erzeugen: den Object Tracker für das Spieler-Tracking ausführen, eine DLT+RANSAC-Kamerakalibrierung einrichten oder Positionsdaten manuell hochladen.",
+      "kpi_tab": "Sobald Positionsdaten vorliegen, öffnen Sie den Tab „Metriken“: Die Metrikberechnung (zurückgelegte Distanz, Geschwindigkeit, metabolische Leistung und mehr) läuft direkt dort."
+    },
+    "check_status": {
+      "open_modal": "Klicken Sie hier, um den Verlauf der Plugin-Läufe zu öffnen. Dort sehen Sie den Status aller Ihrer Plugin-Läufe: ob sie in der Warteschlange stehen, laufen, abgeschlossen sind oder ob Fehler aufgetreten sind.",
+      "status_table": "Diese Tabelle listet alle Plugin-Läufe des aktuellen Videos. Jede Zeile zeigt den Plugin-Namen, das Datum des Laufs, seinen Fortschritt und seinen aktuellen Status. So können Sie laufende Läufe verfolgen oder frühere Ergebnisse prüfen.",
+      "delete_panel": "Klappen Sie diesen Bereich auf, um Plugin-Läufe zu löschen. Sie können alle Läufe Ihres Kontos, alle Läufe des aktuellen Videos, alle Läufe eines bestimmten Plugin-Typs für das aktuelle Video oder einzelne ausgewählte Läufe entfernen. So räumen Sie alte oder fehlgeschlagene Läufe auf."
+    },
+    "export": {
+      "open_modal": "Klicken Sie hier, um den Export-Bereich zu öffnen. Wichtig: Exportoptionen, die auf berechneten Daten beruhen (etwa Metriken oder Positionsdaten), funktionieren nur, wenn diese Daten bereits erzeugt wurden.",
+      "export_panel": "Der linke Bereich listet alle verfügbaren Exportformate. Sie können rohe Positionsdaten, berechnete Metriken (einzeln oder aggregiert), zusammengeführte oder einzelne CSV-Dateien oder Annotationsformate wie ELAN exportieren. Wählen Sie das Format, das zu Ihrem Bedarf passt.",
+      "export_select": "Um ein Exportformat auszuwählen, klicken Sie es einfach in der Liste an. Wählen Sie für dieses Tutorial „Metriken (aggregiert)“.",
+      "export_details": "Nach der Auswahl eines Formats sehen Sie dessen Einstellungen. Je nach Format wählen Sie Teams, Zeiträume, bestimmte Metriken oder andere Parameter. Klicken Sie danach auf „Exportieren“, um die Datei herunterzuladen. Denken Sie daran: Wurden die nötigen Daten noch nicht berechnet, bleiben die Auswahllisten leer und der Export ist nicht möglich."
+    },
+    "dlt_ransac": {
+      "intro": "Klicken Sie hier, um die DLT+RANSAC-Karte zu öffnen. Sie berechnet eine statische Kamerakalibrierung, indem sie annotierte Landmarken der Spielfeldansicht ihren Positionen im Video zuordnet. Diese Kalibrierung wird gebraucht, um Pixelkoordinaten in reale Spielfeldkoordinaten umzurechnen und so genaue Positionsdaten zu erzeugen.<br><br>Dafür brauchen Sie zuerst ein Kalibrierungs-Asset: eine Menge von Referenzpunkten, die auf der Spielfeldansicht festgelegt sind.",
+      "create_select": "Wenn Sie noch kein Kalibrierungs-Asset haben, klicken Sie auf <em>Erstellen</em>, um eines anzulegen. Mit <em>Auswählen</em> laden Sie ein vorhandenes Asset.",
+      "create_modal": "Wählen Sie den Kalibrierungstyp: <em>Marker</em> verwendet einzelne Landmarken (z. B. Eckfahnen, Elfmeterpunkte), <em>Segment</em> verwendet Liniensegmente. Wählen Sie den passenden Typ und klicken Sie dann auf <em>Erstellen</em>.",
+      "calibration_asset_btn": "Über diese Schaltfläche können Sie ein neues Kalibrierungs-Asset erstellen, das aktuelle speichern, ein vorhandenes aktualisieren oder zu einem anderen gespeicherten Asset wechseln.",
+      "object_btn": "Diese Schaltfläche zeigt Ihren aktuellen Kalibrierungstyp (<em>Marker</em> oder <em>Segmente</em>). Im Modus <em>Marker</em> können Sie darüber eigene Marker hinzufügen oder vorhandene entfernen. Die beiden Overlays (die im Video gesetzten Marker und die projizierten Spielfeldmarkierungen) schalten Sie in den Anzeigeeinstellungen des Videoplayers um.",
+      "object_info": "Klicken Sie mit links auf einen Marker in der Spielfeldansicht, um ein vergrößertes Video-Overlay zu öffnen, in dem Sie ihn genau an der entsprechenden Stelle im Video platzieren. Ein Rechtsklick auf einen Marker deaktiviert ihn und entfernt seine Zuordnung im Video.<br><br>Wenn alle Marker gesetzt sind, speichern Sie das Asset über die Schaltfläche <em>Kalibrierungs-Asset</em>. Gehen Sie dann zurück zur leeren Spielfeldansicht und klicken Sie auf der DLT+RANSAC-Karte mit dem gespeicherten Asset auf <em>Kalibrierung anwenden</em>."
+    },
+    "posdata_object_tracker": {
+      "intro": "Klicken Sie hier, um die Object-Tracker-Karte zu öffnen. Sie führt das Objekt-Tracking direkt auf dem Video aus: Spieler und Ball werden Frame für Frame erkannt und verfolgt, und für jedes erkannte Objekt entstehen Bounding-Boxen.<br><br>Die Tracking-Ergebnisse lassen sich später zusammen mit einer Kamerakalibrierung (DLT+RANSAC) zu realen Positionsdaten umrechnen, die wiederum die Metrikberechnung ermöglichen.",
+      "fps": "Legen Sie die Bilder pro Sekunde (FPS) für das Tracking fest. Vorbelegt ist die Bildrate Ihres Videos, und das ist auch die empfohlene Wahl: So wird jeder Frame analysiert und keine Bewegung verpasst.<br><br>Sie können den Wert frei anpassen: Eine <em>niedrigere</em> FPS beschleunigt die Verarbeitung, kann aber dazu führen, dass der Tracker schnelle Objekte zwischen den Frames verliert. Eine <em>höhere</em> FPS als die Bildrate des Videos bringt nichts, weil keine zusätzlichen Informationen vorhanden sind.",
+      "run_plugin": "Klicken Sie auf „Tracking starten“, um das Tracking zu starten. Den Fortschritt sehen Sie im Verlauf oder direkt hier auf der Karte. Nach Abschluss können die Tracking-Ergebnisse über die Metrikberechnung zur Erzeugung von Positionsdaten genutzt werden."
+    },
+    "posdata_manual": {
+      "upload_open": "Klicken Sie auf die Upload-Schaltfläche, um den Dialog zum Hochladen von Positionsdaten zu öffnen.",
+      "upload_modal": "Füllen Sie die Pflichtfelder aus: Geben Sie den Daten einen Namen, wählen Sie das Format und hängen Sie die passende Datei an. Je nach Format erscheinen weitere Felder, etwa Trennzeichen oder Koordinatenursprung.",
+      "format_select": "Wählen Sie das Format, das zu Ihrer Positionsdaten-Datei passt. Verschiedene Anbieter verwenden unterschiedliche Konventionen; mit dem richtigen Format werden die Daten korrekt eingelesen und umgerechnet.",
+      "upload": "Wenn alle Felder ausgefüllt sind, klicken Sie auf „Hochladen“. Danach führt das System automatisch das Plugin <em>Posdata Convert</em> aus, das die Daten ins interne Format überführt, damit sie für Visualisierung und Metrikberechnung bereitstehen."
+    },
+    "kpi_computation": {
+      "intro": "Klicken Sie hier, um die Karte zur Metrikberechnung zu öffnen. Sie berechnet Leistungsmetriken wie zurückgelegte Distanz, Geschwindigkeit, metabolische Leistung, äquivalente Distanz und Abstand zum Schwerpunkt auf Basis der Positionsdaten der Spieler.",
+      "format_select": "Wählen Sie das Datenformat, das zur Quelle Ihrer Positionsdaten passt. Mit „SportVid“ werden darunter die Auswahlfelder für den Object-Tracker-Lauf und die Kalibrierung aktiv. Alle anderen Formate verwenden eine extern hochgeladene Positionsdaten-Datei.",
+      "tracking_data": "Wählen Sie die Positionsdaten für die Berechnung. Diese Liste zeigt die Positionsdaten-Dateien, die für dieses Video hochgeladen oder erzeugt wurden.<br><br>Wenn Sie „SportVid“ als Format gewählt haben, sehen Sie stattdessen eine Auswahl für den Object-Tracker-Lauf und das Kalibrierungs-Asset. Wählen Sie den passenden Lauf und das beim Tracking verwendete Kalibrierungs-Asset.",
+      "advanced_options": "Im Bereich „Erweiterte Optionen“ können Sie einen optionalen <em>Glättungsfilter</em> für die Positionsdaten vor der Metrikberechnung einstellen. Zur Wahl stehen ein „Butterworth-Tiefpass“ und ein „Savitzky-Golay-Tiefpass“, deren Hyperparameter Sie anpassen können. Im Zweifel ist „Keiner“ eine gute Voreinstellung.",
+      "run_plugin": "Klicken Sie auf „Metriken berechnen“, um die Berechnung zu starten. Den Fortschritt sehen Sie im Verlauf. Nach Abschluss erscheinen die Ergebnisse direkt hier im Tab „Metriken“."
+    },
+    "top_view": {
+      "pitch_overview": "Die Draufsicht zeigt Ihre Positionsdaten auf einer 2D-Fläche. Das kann ein Fußballplatz, ein Handball- oder Basketballfeld, eine Kletterwand oder ein anderes definiertes Spielfeld sein. Jedes verfolgte Objekt erscheint als farbiger Punkt, gruppiert und eingefärbt nach Team oder Zuordnung.",
+      "controls": "Wenn die Draufsicht nicht mit dem Videoplayer synchronisiert ist, können Sie die Wiedergabe unabhängig steuern. Mit der <em>Play-Schaltfläche</em> starten oder pausieren Sie, mit dem <em>Schieberegler</em> darunter springen Sie an jede Stelle. Der Zeitcode neben der Download-Schaltfläche zeigt die aktuelle Position im Positionsdatensatz.",
+      "display_settings_open": "Klicken Sie auf <em>Anzeigeeinstellungen</em>, um das Menü zur Anpassung zu öffnen.",
+      "display_settings": "Im Menü „Anzeigeeinstellungen“ passen Sie alles an, was das Aussehen der Draufsicht betrifft:<br><br><strong>Wiedergabe:</strong> Synchronisierung mit dem Videoplayer ein- oder ausschalten oder einen Zeitversatz festlegen, um Positionsdaten und Video abzugleichen.<br><br><strong>Sichtbarkeit:</strong> Bounding-Boxen (falls vorhanden) und Spieler-IDs auf den Punkten ein- oder ausblenden oder einzelne Spieler und Teams an- und abschalten. Auch die Teamfarben lassen sich anpassen.<br><br><strong>Metrik-Overlays</strong> (Untermenü „Metriken anzeigen“): Berechnete Metriken wie <em>Raumkontrolle</em> (Voronoi-basiert) oder <em>Effektiver Spielraum</em> (konvexe Hülle) direkt auf dem Feld einblenden.<br><br><strong>Fläche & Raster:</strong> Zwischen vordefinierten Feldgrößen wechseln oder Längs- und Querlinien des Rasters einstellen.<br><br><strong>Positionsdaten:</strong> Eine neue Positionsdaten-Datei hochladen oder zu einem anderen, bereits geladenen Datensatz wechseln.",
+      "download": "Klicken Sie auf die Download-Schaltfläche, um einen Screenshot des aktuellen Frames der Draufsicht als Bilddatei zu speichern."
+    },
+    "heatmap": {
+      "tab_switch": "Der Tab <em>Heatmap</em> visualisiert die räumliche Verteilung der Spielerpositionen über die Zeit.",
+      "pitch_overview": "Das ist das Spielfeld. Die Heatmap oder die Laufspur wird direkt darauf gezeichnet. Der angezeigte Bereich lässt sich anpassen, Sie können zum Beispiel nur eine Spielfeldhälfte zeigen.",
+      "player_legend": "Unter dem Spielfeld wählen Sie, welche Spieler in die Visualisierung einfließen. Klicken Sie auf den Punkt eines Spielers, um ihn ein- oder auszuschalten. Klicken Sie auf einen Teamnamen, um das ganze Team auf einmal aus- oder abzuwählen.",
+      "settings": "Die Werkzeugleiste über dem Spielfeld bietet mehrere Einstellungen:<br><br><strong>Feldgröße:</strong> zwischen dem ganzen Feld und Teilbereichen wie einer Hälfte oder einem Strafraum wechseln.<br><strong>Anzeigemodus:</strong> zwischen klassischer <em>Heatmap</em> (Dichte-Overlay) und <em>Laufspur</em> (einzelne Punktpfade) umschalten.<br><strong>Speichern:</strong> einen hochaufgelösten Screenshot der aktuellen Visualisierung exportieren.<br><strong>Zeitsynchronisierung:</strong> Anfang oder Ende des Zeitfensters schnell auf die aktuelle Videoposition setzen oder direkt zum ganzen Spiel, zur ersten oder zweiten Halbzeit springen.",
+      "time_selector": "Der Zeitbereichsregler (rechts) und das Sync-Menü (links) filtern die Heatmap gemeinsam auf ein beliebiges Zeitfenster.<br><br>Ziehen Sie den linken oder rechten Griff des Reglers, um Start- und Endzeit festzulegen. Über das Sync-Menü setzen Sie einen der Griffe auf die <em>aktuelle Videoposition</em> für eine framegenaue Auswahl oder springen direkt zum <em>ganzen Spiel</em>, zur <em>ersten Halbzeit</em> oder zur <em>zweiten Halbzeit</em>."
+    },
+    "kpi_visualization": {
+      "tab_switch": "Der Tab <em>Metriken</em> bietet zwei sich ergänzende Ansichten Ihrer berechneten Metriken. Sehen wir uns beide an.",
+      "table_view": "Die <strong>Tabellenansicht</strong> zeigt aggregierte Statistiken pro Spieler oder pro Team. Jedes Team erhält eine eigene Karte mit einer Datentabelle. Mit den Spielerpunkten oben auf jeder Karte filtern Sie, welche Spieler einbezogen werden. In der Werkzeugleiste wechseln Sie zwischen Gruppierung <em>pro Spieler</em> und <em>pro Team</em>.",
+      "chart_view": "Die <strong>Diagrammansicht</strong> zeigt Metrikwerte als Zeitreihe über das Spiel. Sie können mehrere Metriken gleichzeitig darstellen (z. B. Laufdistanz pro Frame neben der metabolischen Leistung). Mit der Spielerlegende unten blenden Sie einzelne Spieler oder ganze Teams ein und aus.",
+      "settings": "Die Werkzeugleiste gibt Ihnen volle Kontrolle über die Anzeige:<br><br><strong>Tabelle / Diagramm:</strong> zwischen der Tabellenübersicht und dem Zeitreihendiagramm wechseln.<br><strong>Gruppierung Spieler / Team:</strong> Ergebnisse nach einzelnen Spielern gruppieren oder pro Team zusammenfassen.<br><strong>Metrikauswahl:</strong> wählen, welche Metriken angezeigt werden. Im Diagrammmodus stehen auch gefensterte Varianten zur Wahl (gleitendes Fenster über N Frames).<br><strong>Zonenauswahl:</strong> die Analyse auf bestimmte Spielfeldzonen beschränken.<br><strong>Download:</strong> das aktuelle Diagramm als Bild exportieren (nur im Diagrammmodus).<br><strong>Zeitsynchronisierung:</strong> das Zeitfenster auf die Videoposition setzen oder zu einer vordefinierten Halbzeit springen.",
+      "time_selector": "Der Zeitbereichsregler (rechts) und das Sync-Menü (links) filtern alle Metrikdaten gemeinsam auf ein beliebiges Zeitfenster.<br><br>Ziehen Sie den linken oder rechten Griff, um Start- und Endzeit festzulegen. Über das Sync-Menü setzen Sie einen der Griffe auf die <em>aktuelle Videoposition</em> für eine framegenaue Auswahl oder springen direkt zum <em>ganzen Spiel</em>, zur <em>ersten Halbzeit</em> oder zur <em>zweiten Halbzeit</em>."
+    },
+    "position_data_generation": {
+      "video_select": "Wählen Sie ein Video aus der Liste, um die Analyseansicht zu öffnen.",
+      "choose_path": "Wie möchten Sie Positionsdaten bereitstellen?",
+      "choose_manual": "Manueller Upload",
+      "choose_object_tracker": "Object Tracker (automatisch)",
+      "manual_upload": "Importieren Sie Ihre Positionsdaten-Datei über die Upload-Schaltfläche. Eine ausführliche Anleitung bietet das Tutorial <em>Positionsdaten (manuell)</em>.",
+      "select_dlt": "Das ist die Schaltfläche für die DLT+RANSAC-Kalibrierung. Wenn Sie noch kein Kalibrierungs-Asset haben, erstellen Sie zuerst eines. Das Tutorial <em>DLT+RANSAC</em> führt Sie Schritt für Schritt durch.",
+      "select_object_tracker": "Klicken Sie jetzt auf diese Object-Tracker-Schaltfläche, um die Karte zu öffnen, stellen Sie die FPS auf die Bildrate Ihres Videos und klicken Sie dann auf <em>Tracking starten</em>, um Positionsdaten zu erzeugen. Eine ausführliche Anleitung bietet das Tutorial <em>Object Tracker</em>."
+    }
+  },
   "modal": {
     "error": {
       "title": "Fehler",
       "messages": {
         "quota_exceeded": "Ihr Speicherplatz ist aufgebraucht. Löschen Sie Videos oder Trackingdaten, um Platz zu schaffen.",
         "file_too_large": "Die Datei ist größer als für Ihr Konto erlaubt.",
-        "wrong_file_extension": "Dieser Dateityp wird nicht unterstützt. Erlaubt sind: .mp4, .m4v, .mov, .mkv, .webm, .avi, .mts, .m2ts, .ogv.",
+        "wrong_file_extension": "Dieser Dateityp wird nicht unterstützt.",
         "downloading_error": "Die Datei konnte nicht auf dem Server gespeichert werden. Bitte versuchen Sie es erneut.",
-        "unknown": "Der Upload ist fehlgeschlagen. Bitte versuchen Sie es erneut."
+        "database_error": "Der Upload konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+        "not_exist": "Das Video existiert nicht mehr oder Sie haben keinen Zugriff darauf.",
+        "unknown": "Der Upload ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+        "video_upload": {
+          "wrong_file_extension": "Dieser Dateityp wird nicht unterstützt. Videos müssen .mp4-, .m4v-, .mov-, .mkv-, .webm-, .avi-, .mts-, .m2ts- oder .ogv-Dateien sein."
+        },
+        "tracking_data_upload": {
+          "wrong_file_extension": "Dieser Dateityp wird nicht unterstützt. Trackingdaten und Metadaten müssen .csv- oder .xml-Dateien sein.",
+          "missing_values": "Es fehlt eine Datei. Wählen Sie eine Trackingdaten-Datei; DFL-Daten brauchen zusätzlich ihre Metadaten-Datei.",
+          "validation_error": "Die Upload-Einstellungen passen nicht zu diesem Video. Kinexon-Daten brauchen z. B. die Spielfeldgröße des Videos (Länge und Breite).",
+          "unknown": "Der Upload der Trackingdaten ist fehlgeschlagen. Bitte versuchen Sie es erneut."
+        },
+        "timeline_import": {
+          "wrong_file_extension": "Dieser Dateityp wird nicht unterstützt. Timelines können nur aus .eaf-Dateien (ELAN) importiert werden.",
+          "unknown": "Der Timeline-Import ist fehlgeschlagen. Bitte prüfen Sie die Datei und versuchen Sie es erneut."
+        },
+        "network_error": "Keine Verbindung zum Server. Bitte prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut.",
+        "internal_error": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuchen Sie es später erneut."
+      }
+    },
+    "admin": {
+      "delete_account": {
+        "title": "Konto löschen",
+        "confirmation": "Möchten Sie das Konto des Benutzers '{username}' wirklich löschen?<br>Dies kann nicht rückgängig gemacht werden."
+      },
+      "update_account": {
+        "title": "Konto bearbeiten",
+        "email": "E-Mail-Adresse",
+        "role": "Rolle",
+        "max_storage_size": "Max. Speicherplatz",
+        "max_video_size": "Max. Videogröße",
+        "max_file_size": "Max. Dateigröße",
+        "roles": {
+          "user": "Benutzer",
+          "admin": "Admin",
+          "researcher": "Forscher"
+        }
       }
     },
     "video": {
@@ -532,7 +649,6 @@
       },
       "upload": {
         "title": "Neues Video hochladen",
-        "videos_uploaded": "Hochgeladene Videos: {numVideos} von {allowance}",
         "upload_denied": "Sie haben die maximale Anzahl an Videos hochgeladen, die Ihnen erlaubt ist. Wenn Sie mehr benötigen, kontaktieren Sie bitte abc@xyz.de.",
         "validate": {
           "file_required": "Bitte wählen Sie eine Datei mit einer maximalen Dateigröße von {maxSize} aus",
@@ -583,20 +699,36 @@
       }
     },
     "delete_account": {
+      "title": "Konto löschen",
+      "error": "Das Konto konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
       "success": "Account erfolgreich gelöscht"
     },
     "settings": {
+      "title": "Kontoeinstellungen",
+      "information": "Informationen",
+      "security": "Sicherheit",
+      "username": "Benutzername",
+      "joined": "Beigetreten",
+      "email": "E-Mail-Adresse",
+      "password": "Passwort",
+      "password_current": "Aktuelles Passwort",
+      "password_new": "Neues Passwort",
+      "rules": {
+        "min": "Mind. 5 Zeichen.",
+        "uppercase": "Mindestens ein Großbuchstabe.",
+        "lowercase": "Mindestens ein Kleinbuchstabe.",
+        "number": "Mindestens eine Ziffer.",
+        "special": "Mindestens ein Sonderzeichen."
+      },
+      "delete_account": "Konto löschen",
+      "success": "Passwort erfolgreich geändert",
       "settings_success": "Konto erfolgreich aktualisiert",
-      "email_success": "E-Mail erfolgreich aktualisiert",
-      "password_changed": "Passwort erfolgreich geändert",
       "invalid_current_password": "Ungültiges aktuelles Passwort",
       "password_both_required": "Aktuelles und neues Passwort müssen beide ausgefüllt sein",
       "password_min": "Neues Passwort muss mindestens {min} Zeichen lang sein",
+      "password_invalid": "Das Passwort erfüllt die Anforderungen nicht",
       "no_changes": "Keine Änderungen zum Speichern",
       "update_failed": "Aktualisierung fehlgeschlagen",
-      "theme": "Design",
-      "theme_light": "Hell",
-      "theme_dark": "Dunkel",
       "experience_mode": {
         "title": "Nutzungsmodus"
       }
@@ -688,12 +820,9 @@
     },
     "plugin": {
       "title": "Plugins",
-      "search": "Plugin suchen",
+      "batch_hint": "Führt das Plugin für jedes der {n} ausgewählten Videos einmal aus. Angeboten werden nur Plugins, die nichts von einem bestimmten Video brauchen (Tracking-Lauf, Kalibrierung, Positionsdaten); die übrigen finden Sie auf den Karten der Analyseansicht.",
+      "batch_none": "Keines der Batch-Plugins kann gerade ausgeführt werden.",
       "select": "Plugin auswählen",
-      "groups": {
-        "aggregation": "Zeitleistenaggregation",
-        "tracking": "Spieler- und Objektverfolgung"
-      },
       "status": {
         "unknown": "UNBEKANNT",
         "error": "FEHLER",
@@ -757,13 +886,12 @@
           "no_lens_hint": "Es konnte keine passende Linse gefunden werden, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin."
         }
       },
+      "advanced_options": "Erweiterte Optionen",
       "timeline_name": "Zeitleiste",
       "shot_timeline_name": "Schnittgrenzen aus Zeitleiste",
       "shot_timeline_hint": "Annotationen werden basierend auf den Schnittgrenzen der ausgewählten Zeitleiste erstellt.",
       "scalar_timeline_name": "Skalare Zeitleiste auswählen",
       "scalar_timeline_hint": "Die skalaren Werte der ausgewählten Zeitleisten werden aggregiert.",
-      "position_data_name": "Mannschaft auswählen",
-      "position_data_hint": "Exportiert die Daten für eine der Mannschaften oder für beide.",
       "position_data_team_name": "Gruppen auswählen",
       "position_data_team_hint": "Exportiert die ausgewählten Gruppen.",
       "position_data_attribute_name": "Zusätzliche Attribute",
@@ -774,6 +902,7 @@
       "kpi_names_hint": "Auswählen, welche Metriken enthalten sein sollen (min. 1 erforderlich).",
       "kpi_attribute_name": "Zusätzliche Attribute",
       "kpi_attribute_hint": "Zeitstempel (ms) und Spieler-ID sind immer enthalten. Optional weitere Attribute hinzufügen.",
+      "kpi_aggregated_attribute_hint": "Die Spieler-ID ist immer enthalten. Optional können Sie weitere Attribute hinzufügen.",
       "kpi_start_frame_name": "Startframe auswählen",
       "kpi_end_frame_name": "Endframe auswählen",
       "fps": "Bilder pro Sekunde (FPS)",
@@ -926,6 +1055,11 @@
         "plugin_description": "Dieses Plugin berechnet ausgewählte Leistungsmetriken auf Basis der Positionsdaten. Die Berechnung erfolgt mithilfe des <a href=\"https://floodlight.readthedocs.io/en/latest/index.html\">floodlight</a>-Pakets. Verfügbare Metriken: <br><br> <em>Zurückgelegte Distanz, Geschwindigkeit & Metabolische Leistung</em>",
         "tracking_data_id": "Positionsdaten auswählen",
         "tracking_data_id_hint": "Wählen Sie einen Positionsdatensatz für die Berechnung aus.",
+        "object_tracker_run_id": "Object-Tracker-Lauf auswählen",
+        "object_tracker_run_id_hint": "Wählen Sie einen abgeschlossenen Object-Tracker-Lauf für die Berechnung.",
+        "object_tracker_run_none": "Keine abgeschlossenen Object-Tracker-Läufe gefunden.",
+        "calibration_id": "Kalibrierung auswählen",
+        "calibration_id_hint": "Wählen Sie das Kalibrierungs-Asset, mit dem Videopositionen auf Koordinaten der Draufsicht abgebildet werden.",
         "format": "Datenanbieter auswählen",
         "filter_type": "Glättungsfilter",
         "filter_none": "Keiner",
@@ -974,16 +1108,12 @@
       "shortcut": "Kurzbefehl"
     },
     "timeline": {
-      "options": "Optionen",
       "export_result": {
         "title": "Zeitleistendaten exportieren",
         "csv": {
           "title": "CSV",
           "text": "Zeitleiste als CSV exportieren."
         }
-      },
-      "menu": {
-        "title": "Optionen"
       },
       "create": {
         "title": "Zeitleiste erstellen",
@@ -1065,14 +1195,113 @@
         "entries": "{n} Einträge",
         "file": "Datei",
         "parameters_more": "Alle {n} Parameter anzeigen",
-        "parameters_less": "Weniger anzeigen"
+        "parameters_less": "Weniger anzeigen",
+        "result": {
+          "title": "Ergebnis",
+          "reprojection_error": "Fehler auf den geklickten Punkten",
+          "position": "Kameraposition (x / y)",
+          "height": "Kamerahöhe",
+          "tilt": "Neigung unter den Horizont",
+          "heading": "Blickrichtung",
+          "fov": "Horizontales Sichtfeld",
+          "markings": "Benutzte Spielfeldmarkierungen",
+          "dropped_markings": "Ausgelassene Markierungen",
+          "line_rms": "Linien-RMS",
+          "arc_rms": "Bogen-RMS",
+          "pose_rmse": "Pose-RMSE",
+          "valid_fraction": "Vom Linsenmodell abgedecktes Bild",
+          "none": "keine",
+          "pose_hint": "Position in Metern ab der Spielfeldecke, an der die Draufsicht beginnt (x entlang der Länge, y entlang der Breite); eine Kamera auf der Tribüne liegt außerhalb des Spielfelds, also unter 0 oder jenseits seiner Maße. Blickrichtung 0° = entlang der Länge.",
+          "no_pose": "Keine Kamerapose: Ohne Linse (Profil oder aus dem Video geschätzt) lässt sie sich nicht berechnen."
+        }
+      }
+    },
+    "tutorial": {
+      "title": "Tutorials",
+      "show_steps": "Schritte anzeigen",
+      "show_missing_requirements": "Fehlende Voraussetzungen anzeigen",
+      "step": "Schritt",
+      "tabs": {
+        "pipelines": "Abläufe",
+        "singles": "Einzelschritte"
+      },
+      "groups": {
+        "basics": "Grundlagen",
+        "position_data": "Positionsdaten",
+        "analysis": "Analyse",
+        "pipelines": "Abläufe"
+      },
+      "missing_requirements": {
+        "title": "Fehlende Voraussetzungen",
+        "video_uploaded": "Sie müssen zuerst ein Video hochladen.",
+        "analysis_view_opened": "Sie müssen die Analyseansicht eines Videos öffnen.",
+        "position_data_selected": "Sie müssen zuerst Positionsdaten auswählen.",
+        "position_data_not_selected": "Dieses Tutorial ist nur verfügbar, solange noch keine Positionsdaten geladen sind."
+      },
+      "upload_video": {
+        "name": "Video hochladen",
+        "description": "Videos hochladen und verwalten"
+      },
+      "analyse_video": {
+        "name": "Video analysieren",
+        "description": "Videos auswählen und analysieren"
+      },
+      "run_plugin": {
+        "name": "Plugin ausführen",
+        "description": "Plugin-Bereich öffnen und Plugins ausführen"
+      },
+      "check_status": {
+        "name": "Status prüfen",
+        "description": "Plugin-Läufe ansehen und verwalten"
+      },
+      "export": {
+        "name": "Export",
+        "description": "Timelines, Positionsdaten und Metriken exportieren"
+      },
+      "dlt_ransac": {
+        "name": "DLT+RANSAC",
+        "description": "Kalibrierungs-Assets erstellen, bearbeiten und speichern"
+      },
+      "posdata_object_tracker": {
+        "name": "Positionsdaten (Computer Vision)",
+        "description": "Positionsdaten mit dem Object-Tracker-Plugin erzeugen"
+      },
+      "posdata_manual": {
+        "name": "Positionsdaten (manuell)",
+        "description": "Positionsdaten manuell hochladen"
+      },
+      "kpi_computation": {
+        "name": "Metrikberechnung",
+        "description": "Leistungsmetriken berechnen"
+      },
+      "top_view": {
+        "name": "Draufsicht",
+        "description": "Positionsdaten in der Draufsicht visualisieren"
+      },
+      "heatmap": {
+        "name": "Heatmap",
+        "description": "Positionsdaten als Heatmap visualisieren"
+      },
+      "kpi_visualization": {
+        "name": "Metrikvisualisierung",
+        "description": "Metriken in Timelines und Draufsicht visualisieren"
+      },
+      "position_data_generation": {
+        "name": "Positionsdaten erzeugen",
+        "description": "Kamera kalibrieren, Homographie berechnen, Spieler tracken"
       }
     },
     "calibration_asset": {
+      "object_types": {
+        "marker": "Marker",
+        "segment": "Segmente"
+      },
+      "required": "{current} / {required} gesetzt (mindestens {required} {type} erforderlich).",
       "placement_hint": "Verteilen Sie die Punkte über das ganze Bild und setzen Sie sie nicht alle auf eine Linie; je mehr Punkte, desto genauer die Kalibrierung.",
       "create": {
         "title": "Kalibrierungs-Asset erstellen",
-        "template": "Sportart auswählen"
+        "sport": "Sportart auswählen",
+        "object_type": "Objekttyp auswählen"
       },
       "select": {
         "title": "Kalibrierungs-Asset auswählen"
@@ -1080,7 +1309,6 @@
       "save": {
         "title": "Kalibrierungs-Asset speichern",
         "name": "Name des Kalibrierungs-Assets",
-        "template": "Sportart auswählen",
         "success": "Kalibrierungs-Asset erfolgreich gespeichert"
       },
       "update": {
@@ -1095,7 +1323,35 @@
       "upload": {
         "title": "Positionsdaten hochladen",
         "name": "Dateiname",
+        "format": "Datenanbieter auswählen",
         "file": "Wählen Sie eine Datei",
+        "meta_data": "Metadaten-Datei auswählen",
+        "hint": "Maximale Dateigröße: {maxSize}",
+        "delimiter": "Trennzeichen der CSV-Datei auswählen",
+        "origin": "Ursprung (0/0) des Koordinatensystems auswählen",
+        "team_id_ball": "Team-ID/Gruppenname des Balls eingeben (optional)",
+        "team_id_ref": "Team-ID/Gruppenname der Schiedsrichter eingeben (optional)",
+        "fps": {
+          "title": "Ziel-FPS (Downsampling auf einen Wert zwischen 1 und der FPS des Datensatzes)",
+          "tooltip": "Höhere FPS-Werte liefern genauere Ergebnisse (identische Positionen bleiben exakt erhalten), die Berechnungen dauern aber länger."
+        },
+        "delimiters": {
+          "comma": "Komma",
+          "semicolon": "Semikolon",
+          "tab": "Tabulator",
+          "space": "Leerzeichen",
+          "pipe": "Senkrechter Strich"
+        },
+        "origins": {
+          "kickoff": "Anstoßpunkt",
+          "bottom_left": "Unten links"
+        },
+        "upload_denied": "Sie haben den maximal verfügbaren Speicherplatz für Videos und Dateien erreicht. Wenn Sie mehr benötigen, wenden Sie sich bitte an y.paul@dshs-koeln.de.",
+        "validate": {
+          "file_required": "Bitte wählen Sie eine Datei mit höchstens {maxSize}",
+          "file_exceeds": "Die Datei überschreitet Ihre maximale Dateigröße von {maxSize}",
+          "file_format_invalid": "Die Datei liegt nicht im .csv- oder .xml-Format vor."
+        },
         "success": "Positionsdaten erfolgreich hochgeladen"
       },
       "select": {
@@ -1104,22 +1360,37 @@
           "object_tracker": "Object Tracking Plugin",
           "manual": "Manueller Upload"
         },
+        "asset": "Kalibrierungs-Asset auswählen",
         "not_calibrated": "nicht kalibriert",
         "optional": "Optional",
         "object_tracker": "Object Tracking Plugin auswählen",
         "ball_tracker": "Ball-Tracking Lauf auswählen (optional)",
         "team_clustering": "Team-Zuordnung auswählen (optional)",
         "reid": "Re-Identification auswählen (optional)",
+        "sport": "Sportart auswählen",
+        "area_size": "Feldgröße auswählen",
+        "uploaded_position_data": "Hochgeladene Positionsdaten auswählen",
         "pitch_filter": "Spielfeld-Filter auswählen (optional)",
         "pitch_filter_hint": "Nur Läufe über den gewählten Object-Tracker-Lauf; wird nach der Team-Zuordnung angewendet."
       },
+      "rename": {
+        "title": "Positionsdaten umbenennen",
+        "name": "Name der Positionsdaten",
+        "success": "Positionsdaten erfolgreich umbenannt"
+      },
+      "delete": {
+        "success": "Positionsdaten erfolgreich gelöscht"
+      },
       "entity_colors": {
         "title": "Teamfarben ändern",
-        "special_entities": "Besondere Entitäten",
-        "teams": "Teams",
+        "other_entities": "Weitere Objekte",
         "entity_0": "Ball",
         "entity_1": "Rest / Inaktiv",
         "entity_2": "Schiedsrichter"
+      },
+      "offset": {
+        "title": "Versatz festlegen",
+        "label": "Versatz (ms)"
       }
     },
     "event_data": {
@@ -1141,10 +1412,72 @@
         "empty": "Noch keine Event-Daten hochgeladen.",
         "demo": "Demo-Event-Daten auswählen"
       }
+    },
+    "bounding_box": {
+      "tooltip": {
+        "box_id": "Box-ID",
+        "player_id": "Spieler-ID",
+        "ref_id": "Schiedsrichter-ID",
+        "ball_id": "Ball-ID",
+        "team_id": "Team-ID"
+      },
+      "edit": {
+        "title": "Bounding-Box bearbeiten",
+        "modes": {
+          "bbox": "Einzelne Box",
+          "info_bbox": "Auf die einzelne Bounding-Box anwenden",
+          "all_player": "Alle Boxen des Spielers",
+          "info_all_player": "Auf alle Bounding-Boxen mit derselben Spieler-ID anwenden",
+          "all_team": "Alle Boxen des Teams",
+          "info_all_team": "Auf alle Bounding-Boxen mit derselben Team-ID anwenden"
+        },
+        "rules": {
+          "player_min": "Der Mindestwert ist 0",
+          "player_max": "Der Höchstwert ist 999",
+          "player_duplicate": "Diese Spieler-ID gehört im aktuellen Frame zu einem anderen Spieler"
+        },
+        "current_box_id": "Aktuelle Box-ID",
+        "current_player_id": "Aktuelle Spieler-ID",
+        "current_team_id": "Aktuelle Team-ID",
+        "new_player_id": "Neue Spieler-ID",
+        "new_team_id": "Neue Team-ID",
+        "team": {
+          "unknown": "-1 (Unbekannt)",
+          "rest": "1 (Rest)",
+          "ball": "0 (Ball)",
+          "referee": "2 (Schiedsrichter)",
+          "team": "{id} (Team)",
+          "new_team": "{id} (Neues Team)"
+        },
+        "new_team_id_picker": "Farbauswahl",
+        "single_success": "Bounding-Box erfolgreich aktualisiert",
+        "all_success": "Bounding-Boxen erfolgreich aktualisiert"
+      },
+      "delete": {
+        "single_success": "Bounding-Box erfolgreich gelöscht",
+        "all_success": "Bounding-Boxen erfolgreich gelöscht"
+      }
     }
   },
   "sports": {
+    "soccer": {
+      "title": "Fußball",
+      "areas": {
+        "full": "Ganzes Spielfeld",
+        "half_left": "Linke Hälfte",
+        "half_right": "Rechte Hälfte",
+        "box_to_box": "Strafraum zu Strafraum",
+        "double_box_left": "Doppelter Strafraum links",
+        "double_box_right": "Doppelter Strafraum rechts"
+      }
+    },
     "handball": {
+      "title": "Handball",
+      "areas": {
+        "full": "Ganzes Spielfeld",
+        "half_left": "Linke Hälfte",
+        "half_right": "Rechte Hälfte"
+      },
       "zones": {
         "top_wing": "Oberer Flügel",
         "top_side": "Obere Seite",
@@ -1154,6 +1487,12 @@
       }
     },
     "basketball": {
+      "title": "Basketball",
+      "areas": {
+        "full": "Ganzes Spielfeld",
+        "half_left": "Linke Hälfte",
+        "half_right": "Rechte Hälfte"
+      },
       "zones": {
         "key": "Key",
         "corner_top": "Corner Oben",
@@ -1164,6 +1503,12 @@
         "three_top": "Dreipunkt Oben",
         "three_center": "Dreipunkt Mitte",
         "three_bottom": "Dreipunkt Unten"
+      }
+    },
+    "climbing": {
+      "title": "Klettern",
+      "areas": {
+        "full": "Gesamte Fläche"
       }
     }
   },
@@ -1191,6 +1536,7 @@
       "is_active": "Aktiv"
     }
   },
+  "loading_screen": "Wird geladen ...",
   "progress": {
     "eta": "noch {time}"
   },

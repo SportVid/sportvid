@@ -694,6 +694,18 @@
         </v-list>
       </v-menu>
 
+      <!-- Where the camera stands and what it sees, in a view of its own (only with a camera pose,
+           i.e. a calibration with a lens) -->
+      <v-btn
+        size="small"
+        prepend-icon="mdi-cctv"
+        :disabled="!calibrationAssetStore.cameraPose"
+        @click="showModalCameraView = true"
+      >
+        {{ $t("calibration_asset.camera_view.button") }}
+      </v-btn>
+      <ModalCameraView v-if="showModalCameraView" v-model="showModalCameraView" />
+
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
         <div class="text-caption coords-live">
           X:&nbsp;<template v-if="overlayHoverPos"
@@ -749,6 +761,7 @@ import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCal
 import ModalCalibrationAssetSave from "@/components/calibration-asset/ModalCalibrationAssetSave.vue";
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";
 import ModalCalibrationAssetUpdate from "@/components/calibration-asset/ModalCalibrationAssetUpdate.vue";
+import ModalCameraView from "@/components/calibration-asset/ModalCameraView.vue";
 
 const topViewStore = useTopViewStore();
 const calibrationAssetStore = useCalibrationAssetStore();
@@ -840,6 +853,7 @@ const showModalCalibrationAssetCreate = ref(false);
 const showModalCalibrationAssetSave = ref(false);
 const showModalCalibrationAssetSelect = ref(false);
 const showModalCalibrationAssetUpdate = ref(false);
+const showModalCameraView = ref(false);
 
 const toSvgX = (relX) =>
   relX * (topViewStore.topViewSize.width * topViewStore.currentSport.areas.full.widthRel) +

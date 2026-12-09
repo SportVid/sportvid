@@ -956,6 +956,24 @@ class Calibration(models.Model):
             "lens_profile_name": lens.get("lens_profile_name"),
             "lens_notice": self.lens_notice,
             "camera_pose": self.camera_pose,
+            # what the lens solver reported (calibration_lens_solve only, else null), for the run details
+            "solver": self.solver_summary(lens.get("solver")),
+        }
+
+    @staticmethod
+    def solver_summary(solver):
+        """The lens solver's stats a user can judge the solved lens by (utils/lens.py angular_snapshot)."""
+        if not solver:
+            return None
+        return {
+            # names of the pitch markings the lens was fitted to / left out as outliers
+            "markings": list(solver.get("markings") or []),
+            "dropped_markings": list(solver.get("dropped_markings") or []),
+            "line_rms_px": solver.get("line_rms_px"),
+            "arc_rms_px": solver.get("arc_rms_px"),
+            "pose_rmse_px": solver.get("pose_rmse_px"),
+            "horizontal_fov_deg": solver.get("horizontal_fov_deg"),
+            "valid_fraction": solver.get("valid_fraction"),
         }
 
 

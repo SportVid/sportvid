@@ -1,6 +1,6 @@
 ---
 name: sv-plugin-frontend
-description: SportVid frontend rules and plugin forms: the trivial-edits-only rule, Pinia stores only, en/de locales, usePluginParams.js factories, ModalPluginRun.vue, not ModalPlugin.vue. Use before any change in frontend/ and when a plugin needs a form.
+description: SportVid frontend rules and plugin forms: the trivial-edits-only rule, Pinia stores only, en/de locales, usePluginParams.js factories and the PLUGINS registry, ModalPluginRun.vue. Use before any change in frontend/ and when a plugin needs a form.
 ---
 
 # Plugin in the frontend

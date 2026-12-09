@@ -181,6 +181,7 @@ import { useLanguageStore } from "@/stores/languages";
 import { useThemeStore } from "@/stores/theme";
 import ModalStatus from "@/components/app/app-bar/ModalStatus.vue";
 import ModalPlugin from "@/components/app/app-bar/ModalPlugin.vue";
+import { pluginNameKey } from "@/composables/usePluginParams";
 import ModalShortcut from "@/components/app/app-bar/ModalShortcut.vue";
 import ModalExport from "@/components/app/app-bar/ModalExport.vue";
 import UserMenu from "@/components/user/UserMenu.vue";
@@ -305,23 +306,12 @@ const statusBadges = computed(() => {
   }
   return { items: items.slice(0, MAX_STATUS_BADGES) };
 });
+
+// Display name of a run's type, from the plugin registry (PLUGINS in usePluginParams.js); unregistered
+// types show their technical name.
 const pluginName = (type) => {
-  const typeMap = {
-    aggregate_scalar: "modal.plugin.aggregation.plugin_name",
-    invert_scalar: "modal.plugin.invert.plugin_name",
-    thumbnail: "modal.plugin.thumbnail.plugin_name",
-    object_tracker: "modal.plugin.object_tracker.plugin_name",
-    // Both are "the" camera calibration to the user (which one runs follows from the lens profile,
-    // see usePluginParams.js); ModalStatus names the method that was actually used below it.
-    calibration_static_dlt: "modal.plugin.calibration.plugin_name",
-    calibration_lens_solve: "modal.plugin.calibration.plugin_name",
-    posdata_convert: "modal.plugin.posdata_convert.plugin_name",
-    kpi_computation: "modal.plugin.kpi_computation.plugin_name",
-    team_clustering: "modal.plugin.team_clustering.plugin_name",
-    osnet_reid: "modal.plugin.osnet_reid.plugin_name",
-    pitch_filter: "modal.plugin.pitch_filter.plugin_name",
-  };
-  return t(typeMap[type] || type);
+  const key = pluginNameKey(type);
+  return key ? t(key) : type;
 };
 
 const showModalShortcut = ref(false);

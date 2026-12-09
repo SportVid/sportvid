@@ -10,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class EventStream(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """Implements server-sent events (SSE) that streams per-user events.
     Replaces the frontend's polling loops: the browser holds one connection open and
     the backend pushes whenever something actually changed.

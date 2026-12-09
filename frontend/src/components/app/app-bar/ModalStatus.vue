@@ -220,6 +220,32 @@
                     {{ variantText(item) }}
                   </div>
 
+                  <!-- What a calibration run computed: its calibration's camera pose and, for a solved
+                       lens, the solver's stats (the asset list's calibrations, matched by run id) -->
+                  <template v-if="runCalibration(item)">
+                    <div class="text-caption text-medium-emphasis mb-1">
+                      {{ $t("modal.status.run.result.title") }}
+                    </div>
+                    <div class="param-grid">
+                      <div
+                        v-for="entry in resultEntries(item)"
+                        :key="entry.key"
+                        class="param-entry"
+                      >
+                        <span class="text-medium-emphasis">{{ entry.label }}:</span>
+                        <span class="param-value">{{ entry.value }}</span>
+                      </div>
+                    </div>
+                    <div class="text-caption text-medium-emphasis mt-1">
+                      {{
+                        runCalibration(item).camera_pose
+                          ? $t("modal.status.run.result.pose_hint")
+                          : $t("modal.status.run.result.no_pose")
+                      }}
+                    </div>
+                    <v-divider class="my-2" />
+                  </template>
+
                   <div class="text-caption text-medium-emphasis mb-1">
                     {{ $t("modal.status.run.parameters") }}
                   </div>
@@ -681,6 +707,64 @@ const referenceName = (value) => {
 };
 
 const formatNumber = (value) => (Number.isInteger(value) ? String(value) : String(+value.toFixed(4)));
+
+// --- what a calibration run computed ---
+
+const CALIBRATION_PLUGINS = ["calibration_static_dlt", "calibration_lens_solve"];
+
+// The calibration a run produced, from the calibration assets list loaded on mount (each calibration names
+// its run); null for other runs, and for a calibration run that failed or whose asset is gone.
+const runCalibration = (run) => {
+  if (!CALIBRATION_PLUGINS.includes(run.plugin)) return null;
+  const id = normalizeId(run.id);
+  for (const asset of Object.values(calibrationAssetStore.calibrationAssetsList || {})) {
+    const calibration = (asset.calibrations || []).find(
+      (c) => c.plugin_run_id && normalizeId(c.plugin_run_id) === id
+    );
+    if (calibration) return calibration;
+  }
+  return null;
+};
+
+const fixed = (value, digits) => (value === null || value === undefined ? "–" : (+value).toFixed(digits));
+
+// The calibration's numbers as { key, label, value }: its error on the clicked points, the camera pose
+// (only with a lens: profile or solved) and, for a solved lens, what the solver fitted it to.
+const resultEntries = (run) => {
+  const calibration = runCalibration(run);
+  if (!calibration) return [];
+  const entries = [];
+  const add = (key, value) => entries.push({ key, label: t(`modal.status.run.result.${key}`), value });
+
+  if (calibration.reprojection_error != null) {
+    add("reprojection_error", `${fixed(calibration.reprojection_error, 2)} m`);
+  }
+  const pose = calibration.camera_pose;
+  if (pose) {
+    add("position", `${fixed(pose.position?.x, 1)} m / ${fixed(pose.position?.y, 1)} m`);
+    add("height", `${fixed(pose.height, 1)} m`);
+    add("tilt", `${fixed(pose.tilt_deg, 1)}°`);
+    add("heading", `${fixed(pose.heading_deg, 0)}°`);
+    add("fov", `${fixed(pose.horizontal_fov_deg, 1)}°`);
+  }
+  const solver = calibration.solver;
+  if (solver) {
+    add("markings", String(solver.markings.length));
+    add(
+      "dropped_markings",
+      solver.dropped_markings.length
+        ? solver.dropped_markings.map((name) => name.replace(/_/g, " ")).join(", ")
+        : t("modal.status.run.result.none")
+    );
+    add("line_rms", `${fixed(solver.line_rms_px, 2)} px`);
+    if (solver.arc_rms_px != null) add("arc_rms", `${fixed(solver.arc_rms_px, 2)} px`);
+    add("pose_rmse", `${fixed(solver.pose_rmse_px, 2)} px`);
+    if (solver.valid_fraction != null) {
+      add("valid_fraction", `${Math.round(solver.valid_fraction * 100)} %`);
+    }
+  }
+  return entries;
+};
 
 const paramValue = (run, path, value, params) => {
   const name = path[path.length - 1];

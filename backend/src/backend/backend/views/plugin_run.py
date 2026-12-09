@@ -27,7 +27,6 @@ logger = logging.getLogger(__name__)
 class PluginRunNew(ApiView):
     json_body = False  # multipart/form data
 
-    legacy_errors = False  # already answered errors with error status codes
 
     def post(self, request):
         try:

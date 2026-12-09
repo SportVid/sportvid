@@ -609,13 +609,11 @@ export const useTopViewStore = defineStore(
       // Baked into the tracker run: clear the flag so it is treated as a plain tracker run from now on.
       try {
         const res = await bboxesStore.replaceBboxData(bboxesStore.bboxPluginRunId, bakedBboxes);
-        if (res.status === "ok") {
-          bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
-          teamClusteringRunId.value = null;
-          _recomputeAggregates(_combinedStoredMeta());
-        }
+        bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
+        teamClusteringRunId.value = null;
+        _recomputeAggregates(_combinedStoredMeta());
       } catch (e) {
-        // Persist failed (e.g. offline) -- leave teamClusteringRunId set so the merge is
+        // Persist failed (e.g. offline or a server error) -- leave teamClusteringRunId set so the merge is
         // retried client-side (and baking re-attempted) on the next reload/edit instead of
         // being silently lost.
         console.error("Failed to persist team assignment merge", e);
