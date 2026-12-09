@@ -1,4 +1,4 @@
-"""Single-ball tracker: picks at most one ball per frame from the clip's ball detections.
+"""Ball tracker: picks at most one (active) ball per frame from the clip's ball detections.
 
 Algorithm, parameters and the per-frame output: docs/components/inference/tracking.md (Ball tracker).
 """
@@ -15,8 +15,6 @@ logger = logging.getLogger(__name__)
 
 STATUS = ("none", "detected", "interpolated")
 _CORNER_D2 = 4.0        # velocity change must exceed ~2 sigma of the one-sided estimates' uncertainty
-_KICK_VAR = 100.0 ** 2   # velocity variance released at a kick (px/frame)^2 at 30 fps: effectively unknown vs. ball
-                        #   speeds, yet small enough to keep the smoother's covariances well-conditioned
 _H = np.array([[1, 0, 0, 0], [0, 1, 0, 0]], dtype=np.float64)
 _I2 = np.eye(2)
 _I4 = np.eye(4)
@@ -25,63 +23,105 @@ _POS = np.diag([1.0, 1.0, 0.0, 0.0])
 # link types on the global path
 _START, _CONT, _RESUME, _RESTART = 0, 1, 2, 3
 
-REFERENCE_FPS = 30.0      # the rate the frame-based defaults are given at
+BALL_DIAMETER_M = 0.22     # size-5 ball: the ruler that turns metres into pixels
+_SIZE_MIN_SAMPLES = 10     # confident candidates needed to measure the ball size from them alone
+_SIZE_CELL_D = 2.0         # ball size: one vote per cell of this many diameters (a still object counts once)
 
-# the defaults; the backend serializer (KalmanBallTrackerParamsSerializer) lets a request override a few of them
+# The configurable parameters and their defaults; the backend serializer (KalmanBallTrackerParamsSerializer) lets a
+# request override a few of them. The unit is the key's suffix: _d ball diameters, _m metres, _mps m/s, _s seconds,
+# _per_s per second; no suffix: unitless (docs/components/inference/tracking.md, Units, ball scale and motion model).
 DEFAULTS: Dict[str, Any] = {
     "min_conf": 0.10, "init_conf": 0.40,
-    # gating (tracklets, continuation links)
-    "gate_px": 60.0, "gate_growth_px": 20.0, "kick_vel_px": 30.0,
-    # eligibility of new chains, resume links
-    "confirm_frames": 4, "reacquire_px": 60.0, "reacquire_max_px": 400.0, "min_move_px": 20.0,
-    "tentative_resid_px": 6.0, "tentative_skip_body": 0.75,
-    # global linking
-    "tracklet_max_missed": 5, "min_tracklet_len": 2, "link_max_gap": 60, "link_trim_max": 3, "resume_max_gap": 900,
-    "det_reward": 2.0, "miss_cost": 0.2, "resume_cost": 3.0, "birth_cost": 6.0, "lr_scale": 2.0,
-    "support_sigma_px": 60.0,
-    # motion / measurement model
-    "accel_px": 4.0, "meas_px": 2.0,
-    # camera motion compensation (when the pipeline passes a camera motion)
-    "cam_fail_px": 20.0,
-    # segment refinement
-    "max_gap": 20, "outlier_px": 25.0, "corner_dv_px": 5.0, "player_hint": False, "foot_reach": 1.5,
-    # decoy tracklets (left out of the path)
-    "decoy_tracklets": True, "decoy_radius_px": 12.0, "decoy_min_span": 1800, "decoy_min_share": 0.25,
-    # below this decoding rate the ball is not tracked (``usable``)
+    # ---- gating (tracklets, continuation links)
+    "gate_mps": 40.0, "gate_growth_mps": 20.0,
+    # ---- eligibility of new chains, resume links
+    "confirm_frames": 4, "tentative_resid_d": 0.9, "min_move_d": 3.0, "link_max_gap_s": 2.0, "reacquire_max_m": 13.3,
+    "resume_max_gap_s": 30.0, "reacquire_m": 2.0,
+    # ---- path search
+    "det_reward": 2.0, "miss_cost_per_s": 6.0, "resume_cost": 3.0, "birth_cost": 6.0,
+    # ---- motion / measurement model
+    "vel_noise_mps": 21.9, "meas_d": 0.3,
+    # ---- segment refinement
+    "max_gap_s": 0.67, "outlier_d": 3.8, "corner_dv_mps": 5.0,
+    # ---- decoy tracklets (left out of the path)
+    "decoy_tracklets": True, "decoy_radius_d": 1.8, "decoy_min_span_s": 60.0, "decoy_min_share": 0.25,
+    "decoy_short_span_s": 3.0, "decoy_clip_share": 0.5,
+    # ---- below this decoding rate the ball is not tracked (``usable``)
     "min_fps": 10.0,
 }
 
-# how each frame-based parameter scales with k = REFERENCE_FPS / fps
-_DURATION_FRAMES = ("tracklet_max_missed", "link_max_gap", "resume_max_gap", "max_gap", "decoy_min_span")  # / k
-_PER_FRAME_PX = ("gate_px", "gate_growth_px", "kick_vel_px", "corner_dv_px", "cam_fail_px")    # * k: motion per frame
-_PER_FRAME2_PX = ("accel_px",)            # * k^2: acceleration per frame^2
-_PER_FRAME_COST = ("miss_cost",)          # * k: cost per frame -> constant cost per second
-# all other keys are not scaled (docs/components/inference/tracking.md, Frame rate and motion model)
+# fixed internals (not configurable, never tuned), same unit suffixes
+FIXED: Dict[str, Any] = {
+    "tracklet_max_missed_s": 5 / 30,  # unseen time before a tracklet ends
+    "min_tracklet_len": 2,            # shorter tracklets are discarded unless one detection is >= init_conf
+    "link_trim_max": 3,               # weak trailing detections a continuation may drop off its predecessor
+    "lr_scale": 2.0,                  # log LR(conf) = lr_scale * (logit(conf) - logit(init_conf))
+    "cam_fail_m": 2 / 3,              # position std added at a step whose camera estimate failed
+    "vel_prior_mps": 30.0,            # velocity std of a new track: unknown, within ball speeds
+    "kick_mps": 100.0,                # velocity std released at a kick corner: effectively unknown
+}
+
+# keys read as they are, not converted to pixels or frames
+_PLAIN_KEYS = ("decoy_tracklets", "min_fps")
+
+# suffix -> internal unit (px, frames, px / frame); ppm: pixels per metre, ball_px: ball diameter in px
+_CONVERT = {
+    "_d": lambda v, fps, ball_px, ppm: v * ball_px,                    # -> px
+    "_m": lambda v, fps, ball_px, ppm: v * ppm,                        # -> px
+    "_mps": lambda v, fps, ball_px, ppm: v * ppm / fps,                # -> px / frame
+    "_s": lambda v, fps, ball_px, ppm: max(1, int(round(v * fps))),    # -> frames
+    "_per_s": lambda v, fps, ball_px, ppm: v / fps,                    # -> per frame
+}
 # tracker config keys read by the Tracker base class (refiners)
 _OTHER_KEYS = ("gta_link", "interpolation")
 
 
-def scale_to_fps(params: Dict[str, Any], fps: float) -> Dict[str, Any]:
-    """Parameters given at ``REFERENCE_FPS`` -> the same physical behaviour at ``fps``."""
-    k = REFERENCE_FPS / float(fps)
-    out = dict(params)
-    for key in _DURATION_FRAMES:
-        out[key] = max(1, int(round(params[key] / k)))
-    for key in _PER_FRAME_PX + _PER_FRAME_COST:
-        out[key] = float(params[key]) * k
-    for key in _PER_FRAME2_PX:
-        out[key] = float(params[key]) * k ** 2
+def to_internal(params: Dict[str, Any], fps: float, ball_px: float) -> Dict[str, Any]:
+    """Parameters in physical units -> pixels and frames for a ball ``ball_px`` wide at ``fps``. The internal names
+    drop the unit suffix and add ``_px`` to lengths (``gate_mps`` -> ``gate_px`` in px / frame, ``max_gap_s`` ->
+    ``max_gap`` in frames, ``miss_cost_per_s`` -> ``miss_cost`` per frame); ``vel_noise_mps`` becomes ``q``, the
+    process noise intensity in px^2 / frame^3. Unitless values stay."""
+    fps, ball_px = float(fps), float(ball_px)
+    ppm = ball_px / BALL_DIAMETER_M
+    out: Dict[str, Any] = {}
+    for key, v in params.items():
+        if key == "vel_noise_mps":
+            out["q"] = (float(v) * ppm) ** 2 / fps ** 3
+            continue
+        suffix = None if key in _PLAIN_KEYS else next(
+            (x for x in ("_per_s", "_mps", "_d", "_m", "_s") if key.endswith(x)), None)
+        if suffix is None:
+            out[key] = v
+            continue
+        base = key[: -len(suffix)]
+        name = base + "_px" if suffix in ("_d", "_m", "_mps") else base
+        out[name] = _CONVERT[suffix](float(v), fps, ball_px, ppm)
     return out
 
 
+def ball_size_px(candidates: Sequence[np.ndarray], init_conf: float) -> Optional[float]:
+    """The ball's diameter in px, from the short side of the candidate boxes (motion blur lengthens a box along the
+    motion only). Each place counts once: the candidates are grouped in cells ``_SIZE_CELL_D`` of their own size
+    wide, and the result is the median over the cells' medians, so a still object detected in every frame (a spare
+    ball, a marking) does not outvote the ball, which moves over many places. Uses the confident candidates (>=
+    ``init_conf``), or all if fewer than ``_SIZE_MIN_SAMPLES`` are confident; ``None`` without candidates."""
+    c = np.vstack([np.asarray(x, dtype=np.float64).reshape(-1, 5) for x in candidates]) if len(candidates) else \
+        np.zeros((0, 5))
+    if not len(c):
+        return None
+    conf = c[:, 4] >= init_conf
+    if conf.sum() >= _SIZE_MIN_SAMPLES:
+        c = c[conf]
+    side = np.maximum(np.minimum(c[:, 2], c[:, 3]), 1e-6)
+    cell = np.floor((c[:, :2] + c[:, 2:4] / 2.0) / (_SIZE_CELL_D * side)[:, None]).astype(np.int64)
+    _, inv = np.unique(cell, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    order = np.argsort(inv, kind="stable")
+    groups = np.split(side[order], np.flatnonzero(np.diff(inv[order])) + 1)
+    return float(np.median([np.median(g) for g in groups]))
+
+
 # -- small helpers ------------------------------------------------------------
-def _foot_points(b: np.ndarray, box_format: str) -> np.ndarray:
-    """(N, 2) bottom-centre points of (N, 4) boxes in ``tlwh`` or ``xyxy``."""
-    if str(box_format).lower() == "xyxy":
-        return np.stack([(b[:, 0] + b[:, 2]) * .5, b[:, 3]], axis=1)
-    return np.stack([b[:, 0] + b[:, 2] * .5, b[:, 1] + b[:, 3]], axis=1)
-
-
 def _maha(y: np.ndarray, S: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     """Squared Mahalanobis distance and log det for (..., 2) residuals and (..., 2, 2) covariances
     (closed form)."""
@@ -129,15 +169,18 @@ def _warp_states(W: np.ndarray, X: np.ndarray, P: np.ndarray):
 
 
 class _Motion:
-    """Constant-velocity model on the ball centre, state [x, y, vx, vy], one step per frame; parameters already
-    scaled to the processing rate. Noise model: docs/components/inference/tracking.md (Frame rate and motion model)."""
+    """Constant-velocity model on the ball centre, state [x, y, vx, vy], one step per frame.
 
-    def __init__(self, accel_px: float, meas_px: float, vel_scale: float = 1.0):
-        k = float(vel_scale)
-        self.q = accel_px ** 2 / k
+    Continuous white-noise acceleration: Q_n = q [[n^3/3, n^2/2], [n^2/2, n]] per axis (n frames), q in
+    px^2 / frame^3 (``to_internal``: the velocity variance gained per frame), so the noise injected per second does
+    not depend on fps. Measurement noise: (``meas_px`` / conf)^2. ``vel_prior_px`` / ``kick_px``: velocity std
+    (px / frame) of a new track and released at a kick."""
+
+    def __init__(self, q: float, meas_px: float, vel_prior_px: float, kick_px: float):
+        self.q = float(q)
         self.meas_px = float(meas_px)
-        self.v0 = (30.0 * k) ** 2                                    # unknown initial velocity
-        kv = _KICK_VAR * k ** 2
+        self.v0 = float(vel_prior_px) ** 2 # unknown initial velocity
+        kv = float(kick_px) ** 2
         self.Q_kick = np.diag([0.0, 0.0, kv, kv])
         self._cache: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
         self._Fa = self._Qa = None
@@ -191,7 +234,7 @@ class _Motion:
         """Joseph-form update. Returns x, P."""
         r2 = float(self.r2(conf))
         S = P[:2, :2] + r2 * _I2
-        K = np.linalg.solve(S, P[:2, :]).T                         # P H^T S^-1 (S symmetric)
+        K = np.linalg.solve(S, P[:2, :]).T  # P H^T S^-1 (S symmetric)
         x = x + K @ (np.asarray(z, dtype=np.float64) - x[:2])
         IKH = _I4 - K @ _H
         return x, IKH @ P @ IKH.T + r2 * (K @ K.T)
@@ -228,7 +271,7 @@ def _smooth(xp, Pp, xf, Pf, Fe) -> Tuple[np.ndarray, np.ndarray]:
     (T, 4) and covariances."""
     xs, Ps = xf.copy(), Pf.copy()
     for t in range(len(xf) - 2, -1, -1):
-        C = np.linalg.solve(Pp[t + 1], Fe[t + 1] @ Pf[t]).T         # Pf Fe^T Pp^-1 (Pp symmetric)
+        C = np.linalg.solve(Pp[t + 1], Fe[t + 1] @ Pf[t]).T  # Pf Fe^T Pp^-1 (Pp symmetric)
         xs[t] = xf[t] + C @ (xs[t + 1] - xp[t + 1])
         Ps[t] = Pf[t] + C @ (Ps[t + 1] - Pp[t + 1]) @ C.T
     return xs, Ps
@@ -236,20 +279,19 @@ def _smooth(xp, Pp, xf, Pf, Fe) -> Tuple[np.ndarray, np.ndarray]:
 
 class _Tracklet:
     """A short chain of candidates (global linking). Keeps the forward-filtered state at every detection."""
-    __slots__ = ("x", "P", "frames", "rows", "xy", "foot", "d2", "misses", "xf", "Pf")
+    __slots__ = ("x", "P", "frames", "rows", "xy", "d2", "misses", "xf", "Pf")
 
-    def __init__(self, m: _Motion, i: int, row: np.ndarray, xy: np.ndarray, foot: bool):
+    def __init__(self, m: _Motion, i: int, row: np.ndarray, xy: np.ndarray):
         self.x, self.P = m.init(xy, row[4])
-        self.frames, self.rows, self.xy, self.foot, self.d2 = [i], [row.copy()], [xy.copy()], [foot], [0.0]
+        self.frames, self.rows, self.xy, self.d2 = [i], [row.copy()], [xy.copy()], [0.0]
         self.xf, self.Pf = [self.x], [self.P]
         self.misses = 0
 
-    def hit(self, m: _Motion, i: int, row: np.ndarray, xy: np.ndarray, foot: bool, d2: float) -> None:
+    def hit(self, m: _Motion, i: int, row: np.ndarray, xy: np.ndarray, d2: float) -> None:
         self.x, self.P = m.update(self.x, self.P, xy, row[4])
         self.frames.append(i)
         self.rows.append(row.copy())
         self.xy.append(xy.copy())
-        self.foot.append(foot)
         self.d2.append(float(d2))
         self.xf.append(self.x)
         self.Pf.append(self.P)
@@ -258,25 +300,35 @@ class _Tracklet:
 
 class BallTracker(Tracker):
 
-    def __init__(self, tracker_params: Dict[str, Any], fps: float = REFERENCE_FPS, device: str = "cpu", **kwargs):
+    def __init__(self, tracker_params: Dict[str, Any], fps: float = 30.0, device: str = "cpu",
+                 ball_px: Optional[float] = None, **kwargs):
+        """``fps``: the processing (decoding) rate. ``ball_px``: the ball's diameter in px; ``None`` (default)
+        measures it per clip from the candidates (``ball_size_px``). A fixed value is for tests, not a tuning
+        parameter."""
         super().__init__(tracker_params, device, **kwargs)
         p = self.tracker_params
         unknown = sorted(k for k in p if k not in DEFAULTS and k not in _OTHER_KEYS)
         if unknown:
             logger.warning("ball_tracker: unknown tracker_params key(s) ignored: %s", ", ".join(unknown))
         self.fps = float(fps)
-        self.vel_scale = REFERENCE_FPS / self.fps
-        c = scale_to_fps({**DEFAULTS, **{k: v for k, v in p.items() if k in DEFAULTS and v is not None}}, self.fps)
-        self.params = c
-        for key, default in DEFAULTS.items():
-            setattr(self, key, type(default)(c[key]))
-        self.model = _Motion(self.accel_px, self.meas_px, self.vel_scale)
-        self.camera_motion: Optional[CameraMotion] = None    # of the last track() call
+        self._params = {**DEFAULTS, **{k: v for k, v in p.items() if k in DEFAULTS and v is not None}, **FIXED}
+        self.params = dict(self._params)
+        self.fixed_ball_px = None if ball_px is None else float(ball_px)
+        self.ball_px: Optional[float] = None  # of the last track() call
+        self._configure(self.fixed_ball_px or BALL_DIAMETER_M * 30.0)  # placeholder scale until track()
+        self.camera_motion: Optional[CameraMotion] = None  # of the last track() call
         self._cm: Optional[CameraMotion] = None
         self._failcum = None
+
+    def _configure(self, ball_px: float) -> None:
+        """Set the internal parameters (px, frames) for a ball ``ball_px`` wide at ``self.fps``."""
+        for key, v in to_internal(self._params, self.fps, ball_px).items():
+            setattr(self, key, v)
+        self.confirm_frames = int(self.confirm_frames)
+        self.min_tracklet_len, self.link_trim_max = int(self.min_tracklet_len), int(self.link_trim_max)
+        self.decoy_tracklets, self.min_fps = bool(self.decoy_tracklets), float(self.min_fps)
+        self.model = _Motion(self.q, self.meas_px, self.vel_prior_px, self.kick_px)
         self._logit_ref = float(_logit(self.init_conf))
-        if self.fps != REFERENCE_FPS:
-            logger.info("ball_tracker: frame-based parameters scaled from %.0f to %.2f fps", REFERENCE_FPS, self.fps)
 
     @property
     def usable(self) -> bool:
@@ -293,17 +345,14 @@ class BallTracker(Tracker):
             rows = [(*np.asarray(d["xyxy"], dtype=np.float64)[:4], float(d["conf"])) for d in (dets or [])
                     if float(d["conf"]) >= self.min_conf]
             a = np.asarray(rows, dtype=np.float64).reshape(-1, 5)
-            a[:, 2:4] -= a[:, 0:2]              # xyxy -> tlwh
+            a[:, 2:4] -= a[:, 0:2]  # xyxy -> tlwh
             cands.append(a)
         return cands
 
     def process(self, inputs: Dict[Any, Any], **kwargs) -> List[Dict[str, Any]]:
-        """``inputs``: ``detections`` (per-frame detector output), optionally ``players`` (per-frame player
-        track boxes), ``box_format`` of those boxes (default tlwh) and ``camera_motion`` (a ``CameraMotion``;
-        given, the tracker compensates it)."""
-        feet = self._player_feet(inputs.get("players"), inputs.get("box_format", "tlwh"))
-        return self.track(self.preprocess(inputs, **kwargs), player_feet=feet,
-                          camera_motion=inputs.get("camera_motion"))
+        """``inputs``: ``detections`` (per-frame detector output) and optionally ``camera_motion`` (a
+        ``CameraMotion``; given, the tracker compensates it)."""
+        return self.track(self.preprocess(inputs, **kwargs), camera_motion=inputs.get("camera_motion"))
 
     # -- camera motion helpers (identity without compensation) -----------------
     def _fail_var(self, t: int) -> float:
@@ -340,50 +389,19 @@ class BallTracker(Tracker):
         bv = np.array([0.0] + [self._fail_var(a0 + T - r) for r in range(1, T)])
         return fw, fv, bw, bv
 
-    def _player_feet(self, players, box_format: str) -> Optional[List[np.ndarray]]:
-        """Per frame ``(N, 4)`` player foot points and box sizes ``[fx, fy, w, h]``."""
-        if not self.player_hint or players is None:
-            return None
-        out = []
-        for boxes in players:
-            b = np.asarray(boxes if boxes is not None else [], dtype=np.float64).reshape(-1, 4)
-            wh = b[:, 2:4] - b[:, 0:2] if str(box_format).lower() == "xyxy" else b[:, 2:4]
-            out.append(np.c_[_foot_points(b, box_format), wh] if len(b) else np.zeros((0, 4)))
-        return out
-
-    def _near_foot(self, feet: Optional[List[np.ndarray]], i: int, xy) -> bool:
-        """Ball centre ``xy`` within ``foot_reach`` box widths of a player's foot point in frame ``i``."""
-        if feet is None or i >= len(feet) or not len(feet[i]) or not np.isfinite(xy).all():
-            return False
-        f = feet[i]
-        return bool((np.linalg.norm(f[:, :2] - np.asarray(xy)[None], axis=1) <= self.foot_reach * f[:, 2]).any())
-
-    def _on_body(self, feet: Optional[List[np.ndarray]], i: int, centres: np.ndarray) -> np.ndarray:
-        """Candidates on the upper ``tentative_skip_body`` of a player box (torso / head clutter)."""
-        out = np.zeros(len(centres), dtype=bool)
-        if feet is None or self.tentative_skip_body <= 0 or i >= len(feet) or not len(feet[i]) or not len(centres):
-            return out
-        f = feet[i]
-        dx = np.abs(centres[:, None, 0] - f[None, :, 0]) <= f[None, :, 2] / 2.0
-        top = f[None, :, 1] - f[None, :, 3]
-        dy = (centres[:, None, 1] >= top) & (centres[:, None, 1] <= top + self.tentative_skip_body * f[None, :, 3])
-        return (dx & dy).any(axis=1)
-
-    def _gate(self, missed, conf: np.ndarray, at_foot) -> np.ndarray:
-        """Gate radius for a track / tracklet: the growth while the ball is unseen scales with confidence,
-        unless the ball was last seen at a player's foot (a kicked ball is blurred -> weak). Broadcasts
-        ``missed`` / ``at_foot`` against ``conf``."""
+    def _gate(self, missed, conf: np.ndarray) -> np.ndarray:
+        """Gate radius for a tracklet: the growth while the ball is unseen scales with confidence. Broadcasts
+        ``missed`` against ``conf``."""
         w = np.clip((conf - self.min_conf) / max(self.init_conf - self.min_conf, 1e-6), 0.0, 1.0)
-        grow = self.gate_growth_px * np.asarray(missed, dtype=np.float64)
-        return np.where(at_foot, self.gate_px + self.kick_vel_px + grow * np.ones_like(w), self.gate_px + grow * w)
+        return self.gate_px + self.gate_growth_px * np.asarray(missed, dtype=np.float64) * w
 
     def _log_lr(self, conf) -> np.ndarray:
         """log p(conf | ball) / p(conf | clutter), neutral at ``init_conf``."""
         return self.lr_scale * (_logit(conf) - self._logit_ref)
 
     # -- tracking -------------------------------------------------------------
-    def track(self, candidates: List[np.ndarray], player_feet: Optional[List[np.ndarray]] = None,
-              camera_motion: Optional[CameraMotion] = None, **kwargs) -> List[Dict[str, Any]]:
+    def track(self, candidates: List[np.ndarray], camera_motion: Optional[CameraMotion] = None,
+              **kwargs) -> List[Dict[str, Any]]:
         """``candidates``: per frame (N, 5) ``[x, y, w, h, conf]`` (``preprocess``); ``camera_motion``: the
         camera's frame-to-frame homographies (``None``: fixed camera)."""
         self.reset_state()
@@ -391,17 +409,22 @@ class BallTracker(Tracker):
         if camera_motion is not None and len(camera_motion) != n:
             raise ValueError(f"ball_tracker: camera motion for {len(camera_motion)} frames, {n} frames of candidates")
         self.camera_motion = self._cm = camera_motion
+        cands = [np.asarray(c, dtype=np.float64).reshape(-1, 5) for c in candidates]
+        self.ball_px = self.fixed_ball_px or ball_size_px(cands, float(self._params["init_conf"]))
+        if self.ball_px is not None:
+            self._configure(self.ball_px)
+            logger.info("ball_tracker: ball %.1f px wide (%s) -> %.1f px / m", self.ball_px,
+                        "fixed" if self.fixed_ball_px else "median of the candidates", self.ball_px / BALL_DIAMETER_M)
         if camera_motion is not None:
             fv = np.array([self._fail_var(t) for t in range(n)])
-            self._failcum = np.cumsum(fv)                     # sum of the failed steps' variance into frame t
-        cands = [np.asarray(c, dtype=np.float64).reshape(-1, 5) for c in candidates]
-        box, score, seg, n_seg, info = self._link_global(cands, player_feet)
+            self._failcum = np.cumsum(fv)  # sum of the failed steps' variance into frame t
+        box, score, seg, n_seg, info = self._link(cands)
 
         status = np.where(seg >= 0, 1, 0)
         sigma = np.full(n, np.nan)
-        stats = np.zeros(2, dtype=int)                       # dropped outliers, kept kick corners
+        stats = np.zeros(2, dtype=int)  # dropped outliers, kept kick corners
         for s in range(n_seg):
-            stats += self._refine_segment(box, score, seg, status, sigma, s, player_feet)
+            stats += self._refine_segment(box, score, seg, status, sigma, s)
         self.state = [{"frame_id": i,
                        "ball_box": None if status[i] == 0 else box[i].copy(),
                        "ball_score": float(score[i]),
@@ -411,19 +434,17 @@ class BallTracker(Tracker):
                       for i in range(n)]
         self.frame_id = n
         n_det, n_int = int((status == 1).sum()), int((status == 2).sum())
-        logger.info("ball_tracker: ball in %d/%d frames (%d detected, %d interpolated), %d segment(s), "
-                    "%s; %d weak detection(s) dropped as outliers, %d kick corner(s)%s%s.", n_det + n_int,
-                    n, n_det, n_int, n_seg, info, stats[0], stats[1],
-                    "" if player_feet is not None else " (no player hint)",
-                    "" if camera_motion is None else " (camera compensated)")
+        logger.info("ball_tracker: ball in %d/%d frames (%d detected, %d interpolated), %d segment(s), %s; "
+                    "%d weak detection(s) dropped as outliers, %d kick corner(s)%s.", n_det + n_int, n, n_det, n_int,
+                    n_seg, info, stats[0], stats[1], "" if camera_motion is None else " (camera compensated)")
         return self.state
 
     # -- global linking: tracklets --------------------------------------------
-    def _link_global(self, candidates: List[np.ndarray], player_feet: Optional[List[np.ndarray]]):
+    def _link(self, candidates: List[np.ndarray]):
         """Tracklets, then the best path through them. Returns per-frame box, score, segment, the number of
         segments and a log note."""
         n = len(candidates)
-        tracklets, decoy_info = self._drop_decoys(self._build_tracklets(candidates, player_feet))
+        tracklets, decoy_info = self._drop_decoys(self._build_tracklets(candidates), n)
         path = self._best_path(tracklets)
         box = np.full((n, 4), np.nan)
         score = np.zeros(n)
@@ -442,7 +463,7 @@ class BallTracker(Tracker):
                 f"detection(s) trimmed){decoy_info}")
         return box, score, seg, segment + 1, info
 
-    def _build_tracklets(self, candidates: List[np.ndarray], feet: Optional[List[np.ndarray]]) -> List[Dict[str, Any]]:
+    def _build_tracklets(self, candidates: List[np.ndarray]) -> List[Dict[str, Any]]:
         m = self.model
         F1, Q1 = m.FQ(1)
         active: List[_Tracklet] = []
@@ -450,15 +471,13 @@ class BallTracker(Tracker):
         for i, c in enumerate(candidates):
             ctr = c[:, :2] + c[:, 2:4] / 2.0
             used = np.zeros(len(c), dtype=bool)
-            if active:                                         # batched predict
+            if active:  # batched predict
                 X = np.stack([tr.x for tr in active])
                 P = np.stack([tr.P for tr in active])
-                kicked = np.array([tr.foot[-1] for tr in active])
                 misses = np.array([tr.misses for tr in active], dtype=np.float64)
-                P = P + np.where((kicked & (misses == 0))[:, None, None], m.Q_kick[None], 0.0)  # jumps once, at the touch
                 X = X @ F1.T
                 P = F1 @ P @ F1.T + Q1
-                Wc, cv = self._cam_step(i)                     # camera motion into this frame
+                Wc, cv = self._cam_step(i)  # camera motion into this frame
                 if Wc is not None:
                     X, P, _ = _warp_states(Wc, X, P)
                 if cv > 0:
@@ -470,14 +489,14 @@ class BallTracker(Tracker):
                     y = ctr[None, :, :] - X[:, None, :2]
                     d2 = _maha(y, P[:, None, :2, :2] + m.r2(c[:, 4])[None, :, None, None] * _I2)[0]
                     d = np.linalg.norm(y, axis=2)
-                    gate = self._gate(misses[:, None], c[None, :, 4], kicked[:, None])
+                    gate = self._gate(misses[:, None], c[None, :, 4])
                     cost = d / gate - 0.5 * c[None, :, 4]
                     aa, jj = np.nonzero(d <= gate)
-                    for k in np.argsort(cost[aa, jj], kind="stable"):   # greedy by cost (one ball: few candidates)
+                    for k in np.argsort(cost[aa, jj], kind="stable"):  # greedy by cost (one ball: few candidates)
                         a, j = aa[k], jj[k]
                         if taken[a] or used[j]:
                             continue
-                        active[a].hit(m, i, c[j], ctr[j], self._near_foot(feet, i, ctr[j]), d2[a, j])
+                        active[a].hit(m, i, c[j], ctr[j], d2[a, j])
                         taken[a] = used[j] = True
                 for a in np.flatnonzero(~taken):
                     active[a].misses += 1
@@ -485,10 +504,8 @@ class BallTracker(Tracker):
             for tr in active:
                 (keep if tr.misses <= self.tracklet_max_missed else done).append(tr)
             active = keep
-            if len(c):
-                body = self._on_body(feet, i, ctr) & (c[:, 4] < self.init_conf)   # weak torso / head clutter
-                for j in np.flatnonzero(~used & ~body):
-                    active.append(_Tracklet(m, i, c[j], ctr[j], self._near_foot(feet, i, ctr[j])))
+            for j in np.flatnonzero(~used):
+                active.append(_Tracklet(m, i, c[j], ctr[j]))
         done.extend(active)
 
         out = []
@@ -514,28 +531,27 @@ class BallTracker(Tracker):
             cspan = np.zeros(a1 - a0 + 1)
             cspan[frames - a0] = conf
             kick = np.zeros(a1 - a0 + 1, dtype=bool)
-            kick[frames[np.asarray(tr.foot, dtype=bool)] - a0] = True
             _, _, bw, bv = self._span_warps(int(a0), len(z))
-            bf, bPf = _filter(z[::-1], cspan[::-1], kick[::-1], self.model, bw, bv)[2:4]   # reversed: t+1 -> t
-            flip = np.diag([1.0, 1.0, -1.0, -1.0])                                # reversed time -> forward velocity
+            bf, bPf = _filter(z[::-1], cspan[::-1], kick[::-1], self.model, bw, bv)[2:4]    # reversed: t+1 -> t
+            flip = np.diag([1.0, 1.0, -1.0, -1.0])                                          # reversed time -> forward velocity
             xs0, Ps0 = bf[-1] @ flip, flip @ bPf[-1] @ flip
         covered = -1.0
-        if len(frames) >= self.confirm_frames:                # a CV-consistent run at either end (a tail or
-            xyc = self._common_xy(frames, xy, int(a1))        # head may hold clutter), in one frame's pixels
+        if len(frames) >= self.confirm_frames:          # a CV-consistent run at either end (a tail or
+            xyc = self._common_xy(frames, xy, int(a1))  # head may hold clutter), in one frame's pixels
             covered = max(_cv_motion(frames, xyc, self.confirm_frames, self.tentative_resid_px),
                           _cv_motion(frames[::-1], xyc[::-1], self.confirm_frames, self.tentative_resid_px))
         eligible = covered >= 0 and (covered >= self.min_move_px or conf.mean() >= self.init_conf)
         d2 = np.asarray(tr.d2)
         d2[0] = 0.0
         dscore = self.det_reward + self._log_lr(conf) - 0.5 * d2
-        return {"frames": frames, "rows": np.asarray(tr.rows), "xy": xy, "foot": np.asarray(tr.foot, dtype=bool),
+        return {"frames": frames, "rows": np.asarray(tr.rows), "xy": xy,
                 "start": int(a0), "end": int(a1), "xs": xs0, "Ps": Ps0,
                 "xfd": np.asarray(tr.xf), "Pfd": np.asarray(tr.Pf), "dscore": dscore, "weak": conf < self.init_conf,
-                "eligible": bool(eligible), "node": float(dscore.sum())}
+                "eligible": bool(eligible), "moving": bool(covered >= self.min_move_px), "node": float(dscore.sum())}
 
-    def _drop_decoys(self, T: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], str]:
-        """Remove the tracklets of decoy spots before the path search (docs/components/inference/tracking.md, Decoy tracklets).
-        Returns the kept tracklets and a note for the log."""
+    def _drop_decoys(self, T: List[Dict[str, Any]], n_frames: int) -> Tuple[List[Dict[str, Any]], str]:
+        """Remove the tracklets of decoy spots before the path search (docs/components/inference/tracking.md,
+        Decoy tracklets). Returns the kept tracklets and a note for the log."""
         if not self.decoy_tracklets or not T:
             return T, ""
         rad = max(self.decoy_radius_px, 1e-6)
@@ -553,10 +569,13 @@ class BallTracker(Tracker):
         still = np.array([len(t["frames"]) >= self.confirm_frames and
                           np.quantile(np.linalg.norm(plane[k] - centre[k], axis=1) / scale[k], 0.9) <= rad
                           for k, t in enumerate(T)])
+        moving = np.flatnonzero(~still & np.array([bool(t.get("moving", False)) for t in T]))
+        short_span = min(self.decoy_min_span, max(self.decoy_short_span, int(round(self.decoy_clip_share * n_frames))))
         idx = np.flatnonzero(still)
         idx = idx[np.argsort([-len(T[k]["frames"]) for k in idx], kind="stable")]
         assigned = np.zeros(len(T), dtype=bool)
-        spots = []                                           # (centre in the plane, member tracklets)
+        spots = []          # (centre in the plane, member tracklets)
+        n_tier = [0, 0]     # long, evidence
         for k in idx:
             if assigned[k]:
                 continue
@@ -565,31 +584,50 @@ class BallTracker(Tracker):
             assigned[near] = True
             frames = np.unique(np.concatenate([T[j]["frames"] for j in near]))
             span = int(frames[-1] - frames[0]) + 1
-            if span >= self.decoy_min_span and frames.size >= self.decoy_min_share * span:
-                spots.append((np.median(np.vstack([plane[j] for j in near]), axis=0), near))
+            if frames.size < self.decoy_min_share * span:
+                continue
+            c = np.median(np.vstack([plane[j] for j in near]), axis=0)
+            if span >= self.decoy_min_span:
+                n_tier[0] += 1
+            elif span >= short_span and self._decoy_evidence(T, plane, scale, moving, c, int(frames[0]),
+                                                             int(frames[-1])) >= self.decoy_min_share * span:
+                n_tier[1] += 1
+            else:
+                continue
+            spots.append((c, near))
         if not spots:
             return T, ""
         drop = np.zeros(len(T), dtype=bool)
         for c, near in spots:
             drop[near] = True
-            for k in np.flatnonzero(~drop):                  # short pieces on the spot (any length)
+            for k in np.flatnonzero(~drop): # short pieces on the spot (any length)
                 if (np.linalg.norm(plane[k] - c, axis=1) / scale[k] <= rad).all():
                     drop[k] = True
         n_det = int(sum(len(T[k]["frames"]) for k in np.flatnonzero(drop)))
-        logger.info("ball_tracker: %d decoy spot(s) (still for >= %d frames): %d tracklet(s), %d detection(s) not "
-                    "linked", len(spots), self.decoy_min_span, int(drop.sum()), n_det)
+        logger.info("ball_tracker: %d decoy spot(s) (%d still for >= %d frames, %d for >= %d frames with a moving ball "
+                    "elsewhere): %d tracklet(s), %d detection(s) not linked", len(spots), n_tier[0],
+                    self.decoy_min_span, n_tier[1], short_span, int(drop.sum()), n_det)
         return ([t for k, t in enumerate(T) if not drop[k]],
-                f"; {len(spots)} decoy spot(s), {int(drop.sum())} tracklet(s) removed")
+                f"; {len(spots)} decoy spot(s) ({n_tier[1]} by evidence), {int(drop.sum())} tracklet(s) removed")
+
+    def _decoy_evidence(self, T: List[Dict[str, Any]], plane: List[np.ndarray], scale: List[np.ndarray],
+                        moving: np.ndarray, c: np.ndarray, f0: int, f1: int) -> int:
+        """Frames in ``[f0, f1]`` in which a moving tracklet is detected more than ``reacquire_m`` from the
+        spot ``c`` (in the decoy plane)."""
+        seen = []
+        for k in moving:
+            f = np.asarray(T[k]["frames"])
+            far = (f >= f0) & (f <= f1) & (np.linalg.norm(plane[k] - c, axis=1) / scale[k] > self.reacquire_px)
+            seen.append(f[far])
+        return int(np.unique(np.concatenate(seen)).size) if seen else 0
 
     # -- global linking: best path --------------------------------------------
-    def _continuations(self, b: Dict[str, Any], s: int, xe: np.ndarray, Pe: np.ndarray, fe: np.ndarray,
-                       ee: np.ndarray, base: np.ndarray) -> np.ndarray:
+    def _continuations(self, b: Dict[str, Any], s: int, xe: np.ndarray, P: np.ndarray, ee: np.ndarray,
+                       base: np.ndarray) -> np.ndarray:
         """Continuation scores into tracklet ``b`` (starting at ``s``) from predecessor end states ``xe``,
-        ``Pe`` (at frames ``ee``, kicked if ``fe``) with path scores ``base``; -inf where inadmissible."""
-        m = self.model
+        ``P`` (at frames ``ee``) with path scores ``base``; -inf where inadmissible."""
         g = (s - ee).astype(np.int64)                        # >= 1 steps
-        _, Q = m.FQ_stack(g)
-        P = Pe + np.where(fe[:, None, None], m.Q_kick[None], 0.0)
+        _, Q = self.model.FQ_stack(g)
         gg = g[:, None].astype(np.float64)
         xp = xe[:, :2] + gg * xe[:, 2:]                      # constant velocity over g frames
         gq = g[:, None, None].astype(np.float64)
@@ -606,7 +644,7 @@ class BallTracker(Tracker):
         if not b["eligible"]:
             # a short / unconfirmed chain is only evidence where the prediction into it is precise; across a
             # long gap it would be inserted just for its detection reward (clutter mid-gap)
-            ok &= np.sqrt(np.linalg.eigvalsh(Ppos)[:, -1]) <= self.support_sigma_px
+            ok &= np.sqrt(np.linalg.eigvalsh(Ppos)[:, -1]) <= self.gate_px
         sc = base - self.miss_cost * (g - 1) - 0.5 * d2
         sc[~ok] = -np.inf
         return sc
@@ -624,24 +662,23 @@ class BallTracker(Tracker):
         last = np.array([t["xy"][-1] for t in T])
         xe = np.array([t["xfd"][-1] for t in T])
         Pe = np.array([t["Pfd"][-1] for t in T])
-        fe = np.array([t["foot"][-1] for t in T])
         best = np.full(N, -np.inf)
         pred = np.full(N, -1, dtype=np.int64)
-        pred_keep = np.full(N, -1, dtype=np.int64)          # detections of pred kept (-1: all)
+        pred_keep = np.full(N, -1, dtype=np.int64)      # detections of pred kept (-1: all)
         etype = np.zeros(N, dtype=np.int64)
 
         by_end = np.argsort(end, kind="stable")
         end_sorted = end[by_end]
         W = max(self.link_max_gap + 1, self.resume_max_gap)
-        ptr, run_best, run_arg = 0, 0.0, -1                  # best path ending before the current start (0 = empty)
-        for b in range(N):                                   # T is sorted by start
+        ptr, run_best, run_arg = 0, 0.0, -1             # best path ending before the current start (0 = empty)
+        for b in range(N):                              # T is sorted by start
             s = start[b]
             while ptr < N and end_sorted[ptr] < s:
                 a = by_end[ptr]
                 if best[a] > run_best:
                     run_best, run_arg = best[a], a
                 ptr += 1
-            opts = []                                        # (score, pred, type, keep)
+            opts = []                                   # (score, pred, type, keep)
             if T[b]["eligible"]:
                 opts.append((run_best - self.birth_cost, run_arg, _START if run_arg < 0 else _RESTART, -1))
             # predecessors that ended in [s - W, s - 1]: a contiguous run of by_end[:ptr]
@@ -653,7 +690,7 @@ class BallTracker(Tracker):
                 cm = np.flatnonzero(s - end[cand] <= self.link_max_gap + 1)
                 if cm.size:
                     ca = cand[cm]
-                    sc = self._continuations(T[b], s, xe[ca], Pe[ca], fe[ca], end[ca], best[ca])
+                    sc = self._continuations(T[b], s, xe[ca], Pe[ca], end[ca], best[ca])
                     cont_ok[cm] = np.isfinite(sc)
                     if cont_ok.any():
                         k = int(np.argmax(sc))
@@ -664,7 +701,7 @@ class BallTracker(Tracker):
                 rows = []
                 for a in ov:
                     fa = T[a]["frames"]
-                    keep = int(np.searchsorted(fa, s))       # detections before s
+                    keep = int(np.searchsorted(fa, s))  # detections before s
                     if (keep < 1 or len(fa) - keep > self.link_trim_max or not T[a]["weak"][keep:].all()
                             or s - fa[keep - 1] > self.link_max_gap + 1):
                         continue
@@ -674,9 +711,8 @@ class BallTracker(Tracker):
                     tk = np.array([r[1] for r in rows])
                     xs_ = np.stack([T[a]["xfd"][k - 1] for a, k in zip(ta, tk)])
                     Ps_ = np.stack([T[a]["Pfd"][k - 1] for a, k in zip(ta, tk)])
-                    fs_ = np.array([T[a]["foot"][k - 1] for a, k in zip(ta, tk)])
                     es_ = np.array([T[a]["frames"][k - 1] for a, k in zip(ta, tk)])
-                    sc = self._continuations(T[b], s, xs_, Ps_, fs_, es_, np.array([r[2] for r in rows]))
+                    sc = self._continuations(T[b], s, xs_, Ps_, es_, np.array([r[2] for r in rows]))
                     if np.isfinite(sc).any():
                         k = int(np.argmax(sc))
                         opts.append((float(sc[k]), int(ta[k]), _CONT, int(tk[k])))
@@ -712,14 +748,14 @@ class BallTracker(Tracker):
         fw, fv, bw, bv = self._span_warps(int(a0), len(z))
         kick_into = np.r_[False, kick[:-1]]                  # forward: step t -> t+1 enters t+1
         xp, Pp, xf, Pf, Fe = _filter(z, conf, kick_into, self.model, fw, fv)
-        bp, bPp = _filter(z[::-1], conf[::-1], kick[::-1], self.model, bw, bv)[:2]   # reversed: t+1 -> t enters t
+        bp, bPp = _filter(z[::-1], conf[::-1], kick[::-1], self.model, bw, bv)[:2]  # reversed: t+1 -> t enters t
         bp, bPp = bp[::-1].copy(), bPp[::-1]
         bp[:, 2:] *= -1.0                                    # reversed time -> forward velocity
         xs, Ps = _smooth(xp, Pp, xf, Pf, Fe)
         return xs[:, :2], Ps, (xp, Pp), (bp, bPp)
 
     def _refine_segment(self, box: np.ndarray, score: np.ndarray, seg: np.ndarray, status: np.ndarray,
-                        sigma: np.ndarray, s: int, player_feet: Optional[List[np.ndarray]]) -> np.ndarray:
+                        sigma: np.ndarray, s: int) -> np.ndarray:
         """Validate the weak detections of segment ``s`` against the smoothed / one-sided paths,
         then fill its gaps of <= ``max_gap`` frames from the smoothed path and write the smoothed
         position std to ``sigma`` (in place). Returns ``[n dropped, n kick corners]``."""
@@ -730,7 +766,6 @@ class BallTracker(Tracker):
             sigma[det] = np.sqrt(self.model.r2(score[det]))
             return np.zeros(2, dtype=int)
         centres = box[:, :2] + box[:, 2:4] / 2.0
-        at_foot = {int(t): self._near_foot(player_feet, int(t), centres[t]) for t in det}
         corners: set = set()
         n_drop = 0
         while True:
@@ -738,7 +773,7 @@ class BallTracker(Tracker):
             z = np.full((a1 - a0 + 1, 2), np.nan)
             z[det - a0] = centres[det]
             kick = np.zeros(a1 - a0 + 1, dtype=bool)
-            kick[np.array([t - a0 for t in det if at_foot[int(t)] or int(t) in corners], dtype=int)] = True
+            kick[np.array([t - a0 for t in det if int(t) in corners], dtype=int)] = True
             path, Ps, (fwd, fP), (bwd, bP) = self._paths(z, score[a0:a1 + 1], kick, a0)
             fwd, fP, bwd, bP = fwd[det - a0], fP[det - a0], bwd[det - a0], bP[det - a0]
 
@@ -747,9 +782,8 @@ class BallTracker(Tracker):
             resid = np.linalg.norm(centres[det] - path[det - a0], axis=1)
             fwd_ok = np.linalg.norm(centres[det] - fwd[:, :2], axis=1) <= self.outlier_px
             bwd_ok = np.linalg.norm(centres[det] - bwd[:, :2], axis=1) <= self.outlier_px
-            foot = np.array([at_foot[int(t)] for t in det])
             has_later = (nxt - det) <= self.max_gap + 1
-            supported = np.where(has_later, bwd_ok & (fwd_ok | foot), fwd_ok)
+            supported = np.where(has_later, bwd_ok & fwd_ok, fwd_ok)
 
             # corner: supported from the later side, and the ball arrives and leaves at different velocities
             dv = fwd[:, 2:] - bwd[:, 2:]

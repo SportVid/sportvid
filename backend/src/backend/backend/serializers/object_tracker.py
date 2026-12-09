@@ -14,11 +14,11 @@ DETECTOR_CHOICES = [
     "yolox",
     "yolox_l",
     "yolox_dancetrack",
-    "yolox_sportsmot",  # people / multi-sport (one person class)
+    "yolox_sportsmot",          # people / multi-sport (one person class)
     "yolox_sn_player",
     "yolox_sn_player_sahi",
     "yolox_sn_ball",
-    "yolox_sn_ball_zoom2",  # football (SoccerNet-GSR fine-tunes)
+    "yolox_sn_ball_zoom2",      # football (SoccerNet-GSR fine-tunes)
     "yolo11",
     "yolo11_l",
     "yolo11_sn_player",
@@ -39,9 +39,9 @@ default_yolox_params = {
     "fp16": True,  # on CUDA only
     "num_classes": 1,
     "decode": True,
-    "model_path": "yolox-x",  # the model family; depth, width and the number of classes come from the checkpoint
+    "model_path": "yolox-x",    # the model family; depth, width and the number of classes come from the checkpoint
     "checkpoint": "/models/yolox/bytetrack_x_mot17.pth.tar",
-    "input_format": "auto",  # auto: read from the checkpoint (legacy RGB / ImageNet, or BGR 0-255); or force one
+    "input_format": "auto",     # auto: read from the checkpoint (legacy RGB / ImageNet, or BGR 0-255); or force one
     "output_class_mapping": {
         -1: {"entity_type": "unknown", "default_team": -1},
         0: {"entity_type": "athlete", "default_team": 3},
@@ -75,13 +75,13 @@ default_yolox_sn_player_params = {
     "conf_thresh": 0.35,
     "nms_thresh": 0.45,
     "classes": [0],
-    "fp16": True,  # on CUDA only
+    "fp16": True,                   # on CUDA only
     "num_classes": 1,
     "decode": True,
     "model_path": "yolox-l",
     "checkpoint": "/models/yolox/yolox_l-sn-player-coco-ms08-16.pth",
     "input_format": "auto",
-    "test_size": [736, 1280],  # the training size
+    "test_size": [736, 1280],       # the training size
     "output_class_mapping": {
         -1: {"entity_type": "unknown", "default_team": -1},
         0: {"entity_type": "player", "default_team": 3},
@@ -91,19 +91,19 @@ default_yolox_sn_player_params = {
 # YOLOX-L player model for fixed wide cameras, run sliced (SAHI), top row of tiles only (docs/components/backend/plugin-parameters.md, yolox_sn_player_sahi).
 default_yolox_sn_player_sahi_params = {
     **default_yolox_sn_player_params,
-    "batch_size": 2,  # tiles per forward pass: both tiles of a frame
-    "fp16": True,  # on CUDA only
+    "batch_size": 2,                # tiles per forward pass: both tiles of a frame
+    "fp16": True,                   # on CUDA only
     "checkpoint": "/models/yolox/yolox_l-sahi-sn-player.pth",
-    "test_size": [800, 1440],  # each 608x1088 tile zoomed x1.32
+    "test_size": [800, 1440],       # each 608x1088 tile zoomed x1.32
     "sahi": {
         "enabled": True,
         "slice_size": [608, 1088],
         "overlap": [0.2, 0.2],
         "full_frame": True,
-        "tiles": [0, 1],  # top-row only
+        "tiles": [0, 1],            # top-row only
         "merge": "nms",
         "match_metric": "iou",
-        "match_threshold": 0.45,  # the model's own NMS threshold
+        "match_threshold": 0.45,    # the model's own NMS threshold
         "drop_border_px": 3,
     },
 }
@@ -111,17 +111,17 @@ default_yolox_sn_player_sahi_params = {
 # YOLOX-L ball model trained on 560 px tiles of SoccerNet-GSR at native scale: it runs sliced (SAHI) and never on the
 # whole frame, which would show it the ball 2-3x too small. 1920x1080 is 5 x 3 tiles per frame. A ball detector (ball_detector: yolox_sn_ball), or the detector of a ball-only run.
 default_yolox_sn_ball_params = {
-    "batch_size": 4,  # tiles per forward pass
-    "conf_thresh": 0.1,  # the low confidence floor: the ball tracker gates weak candidates
+    "batch_size": 4,            # tiles per forward pass
+    "conf_thresh": 0.1,         # the low confidence floor: the ball tracker gates weak candidates
     "nms_thresh": 0.45,
     "classes": [0],
-    "fp16": True,  # on CUDA only; matched fp32 on this model family
+    "fp16": True,               # on CUDA only; matched fp32 on this model family
     "num_classes": 1,
     "decode": True,
     "model_path": "yolox-l",
     "checkpoint": "/models/yolox/yolox_l-sahi-sn-ball-native.pth",
     "input_format": "auto",
-    "test_size": [576, 576],  # each 560 px tile at native scale, as trained
+    "test_size": [576, 576],    # each 560 px tile at native scale, as trained
     "sahi": {
         "enabled": True,
         "slice_size": [560, 560],
@@ -139,17 +139,17 @@ default_yolox_sn_ball_zoom2_params = {
 
 default_yolo11_params = {
     "batch_size": 1,
-    "conf": 0.15,  # min confidence threshold [0.15 - 0.6]
-    "iou": 0.4,  # threshold for NMS; lower values -> less detections [0.3 - 0.6]
-    "agnostic_nms": False,  # class-agnostic NMS; merge overlapping boxes of different classes
+    "conf": 0.15,               # min confidence threshold [0.15 - 0.6]
+    "iou": 0.4,                 # threshold for NMS; lower values -> less detections [0.3 - 0.6]
+    "agnostic_nms": False,      # class-agnostic NMS; merge overlapping boxes of different classes
     "classes": [
         0,
         32,
     ],  # filters predictions to specified class set: 'person','sports_ball' for COCO dataset
-    "half": True,  # FP16, on CUDA only
-    "imgsz": None,  # e.g. [640, 1280] or null to use img dims
-    "max_det": 100,  # max amount of detections per frame
-    "embed": None,  # specify layers from which to extract feature vectors or embeddings
+    "half": True,               # FP16, on CUDA only
+    "imgsz": None,              # e.g. [640, 1280] or null to use img dims
+    "max_det": 100,             # max amount of detections per frame
+    "embed": None,              # specify layers from which to extract feature vectors or embeddings
     "verbose": False,
     "model_path": "yolo11",
     "checkpoint": "/models/yolo_ultra/yolo11x.pt",
@@ -187,7 +187,7 @@ default_rfdetr_params = {
     "classes": [1, 37],
     "resolution": 1280,
     "verbose": False,
-    "fp16": True,  # on CUDA only
+    "fp16": True,               # on CUDA only
     "model_path": "RFDETRLarge",
     "checkpoint": "/models/rf-detr/rfdetr-l-2026.pth",
     "output_class_mapping": {
@@ -203,7 +203,7 @@ default_rfdetr_sn_player_params = {
     "conf": 0.35,
     "classes": [0],
     "resolution": 1280,
-    "fp16": True,  # on CUDA only
+    "fp16": True,               # on CUDA only
     "checkpoint": "/models/rf-detr/rfdetr_l-sn-player.pth",
     "output_class_mapping": {
         -1: {"entity_type": "unknown", "default_team": -1},
@@ -213,22 +213,22 @@ default_rfdetr_sn_player_params = {
 
 default_rfdetr_sn_ball_params = {
     **default_rfdetr_params,
-    "conf": 0.1,  # the low confidence floor: the ball tracker gates weak candidates
+    "conf": 0.1,                # the low confidence floor: the ball tracker gates weak candidates
     "classes": [0],
     "resolution": 1920,
-    "fp16": True,  # on CUDA only
+    "fp16": True,               # on CUDA only
     "checkpoint": "/models/rf-detr/rfdetr_l-sn-ball.pth",
     "output_class_mapping": {0: {"entity_type": "ball", "default_team": 0}},
 }
 
 # track_buffer counts frames at 30 fps (a duration: 150 = 5 s at any fps). Example settings: docs/components/backend/plugin-parameters.md (ByteTrack).
 default_bytetrack_params = {
-    "track_thresh": 0.45,  # tracking confidence threshold (0.6 = default)
-    "track_buffer": 150,  # keep lost tracks this many frames at 30 fps (150 = 5 s)
-    "match_thresh": 0.7,  # [0.8, 0.6, 0.4]; high = fewer ID switches, low -> More MOTA; IoU matching threshold for associating detections to existing tracks
-    "mot20": False,  # 'True' skips fusing scores?
-    "aspect_ratio_thresh": 5.0,  # reject tracking artifacts / FPs of unrealistic shape
-    "min_box_area": 0,  # min box area thresholds (px^2)
+    "track_thresh": 0.45,       # tracking confidence threshold (0.6 = default)
+    "track_buffer": 150,        # keep lost tracks this many frames at 30 fps (150 = 5 s)
+    "match_thresh": 0.7,        # [0.8, 0.6, 0.4]; high = fewer ID switches, low -> More MOTA; IoU matching threshold for associating detections to existing tracks
+    "mot20": False,             # 'True' skips fusing scores?
+    "aspect_ratio_thresh": 5.0, # reject tracking artifacts / FPs of unrealistic shape
+    "min_box_area": 0,          # min box area thresholds (px^2)
     "export_embeddings": True,  # one embedding per track with the tracklets (with GTA-Link), for team_clustering
 }
 
@@ -257,32 +257,32 @@ REID_MODEL = reid_model(DEFAULT_REID_PRESET)
 default_gta_link_params = {
     "enabled": False,
     **REID_MODEL,
-    "amp": False,  # fp16 autocast for the embeddings
+    "amp": False,               # fp16 autocast for the embeddings
     "use_split": True,
-    "min_len": 100,  # tracklets shorter than this are not split
-    "eps": 0.6,  # DBSCAN neighbourhood (cosine) when looking for identity switches
+    "min_len": 100,             # tracklets shorter than this are not split
+    "eps": 0.6,                 # DBSCAN neighbourhood (cosine) when looking for identity switches
     "min_samples": 10,
-    "max_k": 3,  # at most this many sub-tracklets per tracklet
+    "max_k": 3,                 # at most this many sub-tracklets per tracklet
     # scales the max exit / entry distance between merged tracklets; GTA-Link's connect step only (not the
     # re-linker), and it never rejects a pair at >= 1
     "spatial_factor": 1.0,
-    "merge_dist_thres": 0.4,  # merge tracklets whose mean cosine distance is below this
+    "merge_dist_thres": 0.4,    # merge tracklets whose mean cosine distance is below this
     # cut the split tracklets where players cross, before connecting them (inference_ray tracker/crossings.py)
     "cut": {
         "enabled": False,
-        "iou": 0.3,  # overlap rule: an episode of IoU > iou with another box ...
-        "min_frames": 10,  # ... lasting at least this many frames cuts at its start
-        "near_iou": 0.1,  # neighbour-change rule: a box overlapping by more than this vanishes / appears (null: off)
-        "min_absent": 10,  # ... and stays absent at least this many frames
+        "iou": 0.3,             # overlap rule: an episode of IoU > iou with another box ...
+        "min_frames": 10,       # ... lasting at least this many frames cuts at its start
+        "near_iou": 0.1,        # neighbour-change rule: a box overlapping by more than this vanishes / appears (null: off)
+        "min_absent": 10,       # ... and stays absent at least this many frames
     },
     # connect with the constrained re-linker instead of GTA-Link's connect step (inference_ray tracker/relink.py);
     # its appearance threshold is merge_dist_thres
     "relink": {
         "enabled": False,
-        "team": True,  # pieces of confidently different teams (K=2 on the embeddings) never merge
+        "team": True,           # pieces of confidently different teams (K=2 on the embeddings) never merge
         "team_margin": 0.2,
         "team_min_frames": 15,
-        "reassign": True,  # groups shorter than anchor_min_frames are dissolved, their pieces join the closest anchor
+        "reassign": True,       # groups shorter than anchor_min_frames are dissolved, their pieces join the closest anchor
         "anchor_min_frames": 1000,
         "reassign_thres": 0.5,
     },
@@ -290,26 +290,26 @@ default_gta_link_params = {
 # linear interpolation of short gaps (Deep-EIoU's SportsMOT post-processing, re-implemented)
 default_interpolation_params = {
     "enabled": False,
-    "n_min": 5,  # only tracks with more boxes than this
-    "n_dti": 20,  # fill gaps shorter than this many frames
-    "distance_thres": 200,  # ... unless the box centre moves more than this (px) across the gap
+    "n_min": 5,                 # only tracks with more boxes than this
+    "n_dti": 20,                # fill gaps shorter than this many frames
+    "distance_thres": 200,      # ... unless the box centre moves more than this (px) across the gap
 }
 
 # Deep-EIoU (re-implemented, inference_ray plugins/tracker/deep_eiou.py) -> GTA-Link, with OSNet-AIN MS+D+C
 # embeddings in both. Tracker thresholds are upstream's SportsMOT setting; track_buffer counts frames at 30 fps.
 default_deep_eiou_params = {
-    "track_high_thresh": 0.6,  # first association: detections above this
-    "track_low_thresh": 0.1,  # detections at or below are dropped; between low and high: second association
-    "new_track_thresh": 0.7,  # an unmatched detection starts a track from this score on
-    "track_buffer": 60,  # keep lost tracks this many frames at 30 fps (60 = 2 s)
-    "match_thresh": 0.8,  # max fused cost of a first-round match
-    "min_box_area": 10,  # output filter (px^2)
+    "track_high_thresh": 0.6,   # first association: detections above this
+    "track_low_thresh": 0.1,    # detections at or below are dropped; between low and high: second association
+    "new_track_thresh": 0.7,    # an unmatched detection starts a track from this score on
+    "track_buffer": 60,         # keep lost tracks this many frames at 30 fps (60 = 2 s)
+    "match_thresh": 0.8,        # max fused cost of a first-round match
+    "min_box_area": 10,         # output filter (px^2)
     "remove_edge_dets": False,  # drop detections touching the top / left image edge
-    "with_reid": True,  # fuse appearance embeddings into the first-round cost
+    "with_reid": True,          # fuse appearance embeddings into the first-round cost
     "reid_model_name": REID_MODEL["model_name"],
     "reid_model_path": REID_MODEL["model_path"],
     "reid_amp": False,
-    "proximity_thresh": 0.5,  # appearance only counts where the EIoU cost is at most this
+    "proximity_thresh": 0.5,    # appearance only counts where the EIoU cost is at most this
     "appearance_thresh": 0.25,  # ... and the halved cosine distance at most this
     "export_embeddings": True,  # one embedding per track with the tracklets, for team_clustering
     "gta_link": {
@@ -330,57 +330,59 @@ TRACKER_DEFAULTS = {
     "deep_eiou": default_deep_eiou_params,
 }
 
-# Ball detector: another instance of a detector preset (same model files), with its own parameters. Only the
-# detectors whose preset model has a ball class; the low confidence floor (0.10) is deliberate: the ball tracker gates
-# weak candidates itself (min_conf / init_conf below).
+# Ball detector: another instance of a detector preset (same model files), with its own parameters. 
+# Only the detectors whose preset model has a ball class; the low confidence floor (0.10) is deliberate: 
+# the ball tracker gates weak candidates itself (min_conf / init_conf below).
 BALL_DETECTOR_OVERRIDES = {
     "yolo11": {"classes": [32], "conf": 0.1},
     "yolo11_l": {"classes": [32], "conf": 0.1},
     "rfdetr": {"classes": [37], "conf": 0.1},
-    "yolox_sn_ball": {},  # ball models already
+    "yolox_sn_ball": {},        # ball models already
     "yolox_sn_ball_zoom2": {},
     "rfdetr_sn_ball": {},
 }
 BALL_DETECTOR_CHOICES = list(BALL_DETECTOR_OVERRIDES)
 
-# Kalman ball tracker (inference_ray plugins/tracker/ball_tracker.py). The plugin holds the defaults of all its
-# parameters (ball_tracker.DEFAULTS); a request may override these few, which every run records. Frame-based values
-# are given at 30 fps and scaled to the decoding rate by the plugin.
+# Kalman ball tracker (inference_ray plugins/tracker/ball_tracker.py). 
+# The plugin holds the defaults of all its parameters (ball_tracker.DEFAULTS); 
+# a request may override these few, which every run records. 
+# Values are in physical units (the suffix): the plugin measures the ball's size in pixels per clip and converts them,
+# so they hold at any resolution, zoom and frame rate.
 default_kalman_ball_params = {
-    "min_conf": 0.10,  # candidates below are ignored
-    "init_conf": 0.40,  # confidence of a sure detection; weaker ones need support from the ball's path
-    "gate_px": 60.0,  # association radius around the predicted position (px / frame)
-    "max_gap": 20,  # fill gaps up to this many frames within a track segment
-    "player_hint": False,  # ball at a player's foot -> a kick may happen there (needs a player tracker)
-    "decoy_tracklets": True,  # leave out spots where a still "ball" is seen for over a minute (cone, spare ball)
-    "min_fps": 10.0,  # below this decoding rate the ball is not tracked (the candidates are written untracked)
+    "min_conf": 0.10,           # candidates below are ignored
+    "init_conf": 0.40,          # confidence of a sure detection; weaker ones need support from the ball's path
+    "gate_mps": 40.0,           # association radius around the predicted position, as a speed (m/s): a hard shot plus margin
+    "max_gap_s": 0.67,          # fill gaps up to this long (seconds) within a track segment
+    "decoy_tracklets": True,    # leave out spots where a still "ball" is seen while play goes on (cone, spare ball)
+    "min_fps": 10.0,            # below this decoding rate the ball is not tracked (the candidates are written untracked)
 }
 
 BALL_TRACKER_DEFAULTS = {"kalman": default_kalman_ball_params}
 
-# Camera motion for the ball tracker (inference_ray plugins/tracker/camera_motion.py): estimated in the detection
-# loop, compensated by the ball tracker if the camera moves. Frame-based values are given at 30 fps.
+# Camera motion for the ball tracker (inference_ray plugins/tracker/camera_motion.py): 
+# estimated in the detection loop, compensated by the ball tracker if the camera moves. 
+# Frame-based values are given at 30 fps.
 default_camera_motion_params = {
-    "mode": "auto",  # auto: pass the motion on only if the camera moves | on: always | off: skip the estimation
-    "static_px": 0.5,  # auto: a step "moves" if the image corners shift by more than this (px) ...
-    "moving_share": 0.02,  # ... and the camera moves if at least this share of the steps does
-    "features": "klt",  # klt: corners tracked by optical flow | orb: descriptor matching
-    "model": "auto",  # auto: similarity, or a homography where it explains clearly more point pairs
-    "auto_margin": 0.1,  # auto: the homography needs this many more inliers (relative)
-    "scale": 1.0,  # image scale for the points
-    "max_corners": 2000,  # klt
-    "min_distance": 8.0,  # klt: px at scale, between corners
-    "fb_px": 1.0,  # klt: forward-backward limit (px at scale)
-    "win": 21,  # klt: Lucas-Kanade window (px)
-    "levels": 4,  # klt: Lucas-Kanade pyramid levels
-    "max_features": 3000,  # orb
-    "ratio": 0.75,  # orb: Lowe's ratio test
-    "ransac_px": 3.0,  # RANSAC reprojection threshold (full-resolution px)
+    "mode": "auto",         # auto: pass the motion on only if the camera moves | on: always | off: skip the estimation
+    "static_px": 0.5,       # auto: a step "moves" if the image corners shift by more than this (px) ...
+    "moving_share": 0.02,   # ... and the camera moves if at least this share of the steps does
+    "features": "klt",      # klt: corners tracked by optical flow | orb: descriptor matching
+    "model": "auto",        # auto: similarity, or a homography where it explains clearly more point pairs
+    "auto_margin": 0.1,     # auto: the homography needs this many more inliers (relative)
+    "scale": 1.0,           # image scale for the points
+    "max_corners": 2000,    # klt
+    "min_distance": 8.0,    # klt: px at scale, between corners
+    "fb_px": 1.0,           # klt: forward-backward limit (px at scale)
+    "win": 21,              # klt: Lucas-Kanade window (px)
+    "levels": 4,            # klt: Lucas-Kanade pyramid levels
+    "max_features": 3000,   # orb
+    "ratio": 0.75,          # orb: Lowe's ratio test
+    "ransac_px": 3.0,       # RANSAC reprojection threshold (full-resolution px)
     "min_inliers": 30,
     "min_inlier_share": 0.25,
-    "max_step": 0.1,  # largest plausible corner motion per frame, as a fraction of the image diagonal
-    "max_scale_step": 0.05,  # largest plausible zoom per frame (relative)
-    "box_margin": 0.15,  # masked detection boxes grow by this share of their size
+    "max_step": 0.1,        # largest plausible corner motion per frame, as a fraction of the image diagonal
+    "max_scale_step": 0.05, # largest plausible zoom per frame (relative)
+    "box_margin": 0.15,     # masked detection boxes grow by this share of their size
 }
 
 
@@ -447,7 +449,7 @@ SAHI_DEFAULTS = {
     "full_frame": True,
     "tile_batch_size": None,
     "tile_classes": None,
-    "merge": "nmm",  # nmm: union of the matched boxes (SAHI default) | nms: keep the best box
+    "merge": "nmm",         # nmm: union of the matched boxes (SAHI default) | nms: keep the best box
     "match_metric": "ios",  # ios: intersection over the smaller box, matches boxes cut by a tile border | iou
     "match_threshold": 0.5,
     "class_agnostic": False,
@@ -656,9 +658,8 @@ class KalmanBallTrackerParamsSerializer(StrictSerializer):
 
     min_conf = serializers.FloatField(required=False, min_value=0.0, max_value=1.0)
     init_conf = serializers.FloatField(required=False, min_value=0.0, max_value=1.0)
-    gate_px = serializers.FloatField(required=False, min_value=0.0)
-    max_gap = serializers.IntegerField(required=False, min_value=1)
-    player_hint = serializers.BooleanField(required=False)
+    gate_mps = serializers.FloatField(required=False, min_value=0.0)
+    max_gap_s = serializers.FloatField(required=False, min_value=0.0)
     decoy_tracklets = serializers.BooleanField(required=False)
     min_fps = serializers.FloatField(required=False, min_value=0.0)
 
@@ -669,6 +670,8 @@ class KalmanBallTrackerParamsSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"init_conf": ["init_conf must be greater than min_conf."]}
             )
+        if attrs.get("max_gap_s", 1.0) <= 0:
+            raise serializers.ValidationError({"max_gap_s": ["max_gap_s must be greater than 0."]})
         return attrs
 
 
