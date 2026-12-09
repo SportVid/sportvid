@@ -2,11 +2,8 @@ import json
 import logging
 from typing import Dict, List, Optional
 
-from django.utils import timezone
-
 from backend.models import PluginRun, Video
 from backend.plugin_manager import PluginManager
-from backend.utils.events import publish_plugin_run
 from backend.utils.lens import angular_snapshot
 from backend.utils.pitch import soccer_fits
 from backend.utils.task import TaskFailure
@@ -19,11 +16,25 @@ logger = logging.getLogger(__name__)
 # solver parameters passed through to the calibration_lens_solve analyser plugin when set
 SOLVER_PARAMETERS = ("num_frames", "rounds", "poly_degree", "outlier_px", "first_round_outlier_px")
 
+# Reasons the lens solver does not apply to a video at all. Only for these is the homography fitted without lens
+# correction (with a notice): there is nothing better. When the solver applies but finds no usable lens, the run
+# fails and asks for more or better-spread clicks instead: those click sets are exactly the ones a plain DLT gets
+# badly wrong too (a median ground error of ~5 m on the DSHS recordings, against ~0.5 m with a solved lens).
+NOT_APPLICABLE = (
+    "video_resolution_unknown", "unsupported_sport", "pitch_too_small", "camera_not_static", "camera_motion_unknown",
+)
+CLICK_ADVICE = (
+    "Place at least {required} different keypoints spread over the visible pitch, including near the image edges "
+    "and close to the camera, and run the calibration again."
+)
+
 
 @PluginManager.export_plugin("calibration_lens_solve")
 class CalibrationLensSolve(CalibrationStaticDlt):
     """The static DLT calibration with the lens chosen in this order: the video's lens profile, a lens
-    self-calibrated from the clicks and markings, or none (plain DLT, with a ``lens_notice``). See docs/components/backend/calibration.md (Lens solve)."""
+    self-calibrated from the clicks and markings, or, only where the solver does not apply (``NOT_APPLICABLE``),
+    none (plain DLT, with a ``lens_notice``). A solver that applies but finds no usable lens fails the run, asking for
+    more or better-spread clicks. See docs/components/backend/calibration.md (Lens solve)."""
 
     dlt_progress_range = (0.9, 1.0)
     MIN_KEYPOINTS = 6
@@ -45,9 +56,9 @@ class CalibrationLensSolve(CalibrationStaticDlt):
         sport: Optional[str],
         plugin_run: Optional[PluginRun],
     ) -> Optional[Dict]:
-        """The video's lens profile if it has one, else the lens solved from the video, else None (a pinhole fit)
-        with ``self.lens_notice`` saying why no lens could be solved (see the class docstring). The fallback is
-        not a failure of the run."""
+        """The video's lens profile if it has one, else the lens solved from the video. None (a pinhole fit, with
+        ``self.lens_notice`` saying why) only where the solver does not apply; otherwise a lens that can't be solved
+        fails the run (``lens_unusable``)."""
         self.lens_from_profile = video_db is not None and video_db.lens_profile is not None
         if self.lens_from_profile:
             logger.info(f"Video {video_db.id}: using its lens profile, the lens solver is not run")
@@ -63,7 +74,7 @@ class CalibrationLensSolve(CalibrationStaticDlt):
                 f"Calibration of video {video_db.id if video_db else None}: the lens solver crashed"
             )
             self.lens_notice = self.lens_unusable(
-                TaskFailure("lens_solver_failed", "The lens solver could not fit a lens to this video"),
+                TaskFailure("lens_solver_failed", "The lens solver crashed on these keypoints"),
                 video_db,
                 plugin_run,
             )
@@ -72,29 +83,40 @@ class CalibrationLensSolve(CalibrationStaticDlt):
     def lens_unusable(
         self, failure: TaskFailure, video_db: Optional[Video], plugin_run: Optional[PluginRun]
     ) -> Dict:
-        """Fall back to a fit without lens correction; returns the ``lens_notice`` for it (docs/components/backend/calibration.md, Lens solve)."""
+        """Where the solver does not apply (``NOT_APPLICABLE``), fall back to a fit without lens correction and
+        return the ``lens_notice`` for it; otherwise raise the failure that ends the run (``click_failure``).
+        docs/components/backend/calibration.md (Lens solve)."""
         if getattr(self, "lens_from_profile", False):
             return super().lens_unusable(failure, video_db, plugin_run)
-        if plugin_run is not None:
-            if not PluginRun.objects.filter(id=plugin_run.id).exists():
-                raise failure
-            notice = plugin_run.failure_reason or failure.to_dict()
-            if plugin_run.status == PluginRun.STATUS_ERROR or plugin_run.failure_reason:
-                PluginRun.objects.filter(id=plugin_run.id).update(
-                    status=PluginRun.STATUS_RUNNING, failure_reason=None, update_date=timezone.now()
-                )
-                plugin_run.status, plugin_run.failure_reason = PluginRun.STATUS_RUNNING, None
-                try:
-                    publish_plugin_run(plugin_run)
-                except Exception:
-                    logger.warning("Failed to publish plugin run RUNNING event", exc_info=True)
-        else:
-            notice = failure.to_dict()
+        if failure.type not in NOT_APPLICABLE:
+            raise self.click_failure(failure, plugin_run)
+        # a run the user deleted meanwhile is cancelled, not fallen back
+        if plugin_run is not None and not PluginRun.objects.filter(id=plugin_run.id).exists():
+            raise failure
+        notice = failure.to_dict()
         logger.warning(
-            f"Calibration of video {video_db.id if video_db else None}: no usable lens ({notice['type']}: "
-            f"{notice.get('message')}), falling back to a fit without lens correction"
+            f"Calibration of video {video_db.id if video_db else None}: the lens solver does not apply "
+            f"({notice['type']}: {notice.get('message')}), fitting without lens correction"
         )
         return notice
+
+    def click_failure(self, failure: TaskFailure, plugin_run: Optional[PluginRun]) -> TaskFailure:
+        """The failure a run ends with when the lens solver applies but found no usable lens. A failed analyser
+        call (a timeout, say) keeps its own reason, which more clicks would not fix; everything else asks for more or
+        better-spread clicks, with the solver's own explanation as ``reason``."""
+        prior = plugin_run.failure_reason if plugin_run is not None else None
+        if prior:
+            return TaskFailure(prior["type"], prior.get("message") or failure.message, **(prior.get("details") or {}))
+        advice = CLICK_ADVICE.format(required=self.MIN_KEYPOINTS)
+        if failure.type == "not_enough_keypoints":
+            return TaskFailure(failure.type, f"{failure.message}. {advice}", **failure.details)
+        reason = failure.details.get("reason") or failure.message
+        return TaskFailure(
+            "lens_solver_failed",
+            f"No lens could be fitted from the placed keypoints ({reason}). {advice}",
+            reason=reason,
+            required=self.MIN_KEYPOINTS,
+        )
 
     def solve_lens(
         self,
@@ -143,8 +165,8 @@ class CalibrationLensSolve(CalibrationStaticDlt):
         if len(distinct_keypoints) < self.MIN_KEYPOINTS:
             raise TaskFailure(
                 "not_enough_keypoints",
-                f"The lens solver needs at least {self.MIN_KEYPOINTS} different clicked soccer keypoints, "
-                f"got {len(distinct_keypoints)} ({len(keypoints)} click(s) in total)",
+                f"The lens calibration needs at least {self.MIN_KEYPOINTS} different keypoints on the pitch "
+                f"template, got {len(distinct_keypoints)} ({len(keypoints)} click(s) in total)",
                 count=len(distinct_keypoints),
                 required=self.MIN_KEYPOINTS,
             )
@@ -175,7 +197,7 @@ class CalibrationLensSolve(CalibrationStaticDlt):
             failure = solver_result["failure"]
             raise TaskFailure(
                 failure.get("type") or "lens_solver_failed",
-                f"The lens solver could not fit a lens to this video: {failure.get('message')}",
+                f"No lens could be fitted from the placed keypoints: {failure.get('message')}",
                 reason=failure.get("message"),
             )
 

@@ -27,7 +27,7 @@ class DltCalibrationStatic(
     AnalyserPlugin,
     config=default_config,
     parameters=default_parameters,
-    version="0.1",
+    version="0.2",
     requires=requires,
     provides=provides,
 ):
@@ -90,7 +90,12 @@ class DltCalibrationStatic(
             logging.error("No homography matrix could be computed from the provided correspondences.")
             raise ValueError("Homography estimation failed")
 
-        # 2) Check if homography is close to identity (calibration probably failed)
+        # 2) a singular homography (e.g. 3 of 4 points on one pitch line) has no inverse: pitch -> video would fail
+        if not np.all(np.isfinite(homography_matrix)) or abs(np.linalg.det(homography_matrix)) < 1e-12:
+            logging.error("Homography matrix is singular: the points are degenerate (e.g. three on one line).")
+            raise ValueError("Homography estimation failed (singular: degenerate points)")
+
+        # 3) Check if homography is close to identity (calibration probably failed)
         if np.allclose(homography_matrix, np.eye(3), atol=0.1):
             logging.error("Homography matrix is too close to identity. Estimation is probably incorrect.")
             raise ValueError("Homography estimation is probably incorrect (close to identity)")

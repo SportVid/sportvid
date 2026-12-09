@@ -93,11 +93,13 @@ The anchored fit fixes the zoom as a gauge: its `tan(undist_poly(r))` is the phy
 
 `plugins/calibration_lens_solve.py`: self-calibrates from clicked pitch keypoints and the painted markings, and returns the lens in physical units as JSON, with the solver rounds, the pose fit under the lens and the frames used.
 
-When the solver finds no usable lens, the JSON carries `failure` (`{"type", "message"}`) instead of a lens. The solver's `ValueError`s are its "no usable lens from this input" outcomes (no markings found, no physical pose, a lens that constrains too little, …). They are reported as a result, not raised: the backend task falls back to a fit without lens correction and tells the user why, and a raised error would mark the plugin run as failed while that fallback still runs.
+It needs at least 6 different keypoints (`MIN_KEYPOINTS`; the backend checks this first). With fewer, the lens and the homography fit the clicks exactly and nothing flags a bad set.
+
+When the solver finds no usable lens, the JSON carries `failure` (`{"type", "message"}`) instead of a lens. The solver's `ValueError`s are its "no usable lens from this input" outcomes (no markings found, no physical pose, a lens that constrains too little, …), and so is a singular matrix (`LinAlgError`) from degenerate clicks. They are reported as a result, not raised: the backend task fails the run with the solver's message and asks the user for more or better-spread keypoints.
 
 ## Plugin `calibration_static_dlt`
 
-`plugins/calibration_static_dlt.py`: a homography from point correspondences (`cv2.findHomography`, RANSAC).
+`plugins/calibration_static_dlt.py`: a homography from point correspondences (`cv2.findHomography`, RANSAC). A singular result (degenerate points, e.g. 3 of 4 on one pitch line) is rejected like a failed fit: it has no inverse, so the pitch could not be drawn into the video.
 
 ### Open TODOs
 

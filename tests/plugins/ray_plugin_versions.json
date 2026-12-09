@@ -12,12 +12,12 @@
     "logic": "3d93ab645e97ef996bf954443f6f032d70ffbf2e3e569309b752f4b7af1ed40f"
   },
   "calibration_lens_solve": {
-    "version": "0.3",
-    "logic": "d1492cce5b96636a80b6016b0b6d8b098de204c2c1667705fae72e5aa6364bc7"
+    "version": "0.4",
+    "logic": "a48e4778fb118493d7c90bb5572b41da718568189cfae5130050519b95df1081"
   },
   "calibration_static_dlt": {
-    "version": "0.1",
-    "logic": "e85cc21a134d7c555bbc9290058349b9755cfd3e08de3e223418a5c6e4ed0efc"
+    "version": "0.2",
+    "logic": "d2d8d1ecd3aec48d29fbfc8746adffb4cacd1df305eb89d0e6e3967e5192ac05"
   },
   "camera_motion_classifier": {
     "version": "0.1",

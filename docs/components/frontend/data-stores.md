@@ -51,6 +51,17 @@ The backend pools every frame's clicks into one homography fit, so the gain of s
 
 Frame keys are the player's time in whole milliseconds, as a string. `UNKNOWN_FRAME` holds the clicks of assets saved before the time was recorded; there is no frame to jump back to.
 
+## Calibration drafts
+
+Unsaved annotation work is kept at two levels in `stores/calibration_asset.js`:
+
+- the store itself is sessionStorage-persisted (objects, frames, asset id, `isAssetEdited`, calibration mode), so a reload of the same tab carries on where it was;
+- a draft per user and video in localStorage (`calibration-draft:<user id>:<video id>`: objects, frames, asset id and name, counts, time). It survives a closed tab, a crash and leaving the video (`resetCalibrationAsset` on unmount clears the store, not the draft). It is written 0.5 s after every edit (`isAssetEdited`), and on `pagehide` if an edit is still waiting for the timer. The key is taken when the edit is made, so a draft never lands on another video.
+
+The draft is removed when the asset is saved or updated, when its asset is deleted, or when the user discards it. It is offered, not applied: the asset menu (`CalibrationAssetMenu.vue`) shows it with Restore / Discard, since the user may want to start over. A restored draft updates its asset on the next save if the asset still exists, else it is saved as a new one. One draft per video: editing another annotation of the video replaces it, which the menu says. The editor marks unsaved work ("Unsaved, kept in this browser").
+
+The annotation-quality meter (`AnnotationQualityMeter.vue`, [backend/calibration.md](../backend/calibration.md#annotation-quality)) is fed from the same unsaved state, debounced (0.3 s).
+
 The projected markings (pitch lines in the video, and each object's pitch position next to where it was clicked) are on by default: in calibration mode they are the main feedback on whether a calibration is good. Entering calibration mode turns them on, leaving it hides them (`AnalysisView`).
 
 ## Plugin runs

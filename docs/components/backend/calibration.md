@@ -19,23 +19,50 @@ All frames' clicks are pooled into one homography fit (`tasks/calibration_static
 
 The overlay (`CalibrationAssetsOverlay`) reports an object annotated on several frames once (keyed by name, as the frontend matches it), since all its rows share the pitch position it projects.
 
+### Annotation quality
+
+While the user annotates, the frontend shows a meter graded like a password-strength meter: insufficient, weak, fair, good, strong (`utils/annotation_quality.py`, endpoint `calibration_assets/annotation_quality`, component `AnnotationQualityMeter.vue`). It grades the unsaved clicks on every change, from three measures over the different pitch points (repeats averaged, the first point of each object per frame as the DLT fits it):
+
+| measure | what it catches |
+|---|---|
+| `count` | different points on the pitch (DLT needs 4, the lens solver 6) |
+| `off_line` | points off the pitch line holding most of them (1 m tolerance): with nearly all on one line the homography is close to singular |
+| `spread` | the share of the frame the clicks' convex hull covers: clicks bunched in one part of the image leave the rest to extrapolation |
+
+| level | count | off_line | spread |
+|---|---|---|---|
+| weak | 4 | 1 | – |
+| fair | 6 | 2 | 1 % |
+| good | 6 | 3 | 3 % |
+| strong | 8 | 4 | 5 % |
+
+The level is the highest whose targets are all met, so the weakest measure decides, and the hints name the measures short of the next level. The targets come from random subsets of the clicked keypoints on 21 DSHS clips (amateur football, GoPro HERO11, Kinexon positional ground truth), calibrated with the lens solver (332 subsets of 4 to all points). Share with a solved lens and a median ground error under 0.7 m: weak 31 %, fair 61 %, good 96 %, strong 100 %; 90th percentile of the error 3.1 m, 2.0 m, 0.48 m, 0.37 m. The spread targets are low because these wide-angle cameras show the pitch in a band of the frame; they are reached more easily where the pitch fills the frame. The meter only advises: saving still needs the 6 different points the minimum asks for.
+
 ## Lens solve
 
 `tasks/calibration_lens_solve.py`, class `CalibrationLensSolve`: the static DLT calibration with the lens chosen in this order:
 
 1. the video's lens profile, when the user picked one (exactly as `calibration_static_dlt`);
 2. otherwise a lens self-calibrated from the same clicks and the painted pitch markings (`inference_ray/calib`, a prior-free distortion solver). It wants a soccer calibration asset of markers on a camera classified as static: the markings are detected in frames sampled across the video. The lens is stored on the calibration (`lens_intrinsics`, model `angular`) and the homography is fitted on the clicks undistorted with it;
-3. when no usable lens can be solved (whatever the solver needs and doesn't get, or a solved lens that leaves too few clicks inside its valid range), a plain DLT+RANSAC fit on the raw clicks, i.e. a pinhole camera without lens correction. The run still succeeds, but the calibration carries a `lens_notice` with the reason, so the user is told that no undistortion was applied.
+3. only where the solver does not apply to the video at all (`NOT_APPLICABLE`: another sport, a pitch too small for the standard markings, a camera not classified as static, an unknown resolution), a plain DLT+RANSAC fit on the raw clicks, i.e. a pinhole camera without lens correction. The run still succeeds, but the calibration carries a `lens_notice` with the reason, so the user is told that no undistortion was applied.
+
+Where the solver applies but no usable lens comes out, the run fails instead (`click_failure`), asking for more or better-spread keypoints: fewer than 6 different keypoints (`not_enough_keypoints`), the solver finding no usable lens or crashing on the clicks, or a solved lens that leaves too few clicks inside its valid range (`lens_solver_failed`, with the solver's explanation as `details.reason`). These are exactly the click sets a plain DLT gets badly wrong too. Simulated on the DSHS recordings (amateur football, GoPro HERO11, Kinexon positional ground truth) with random subsets of the clicked keypoints: where the lens could not be solved, the plain DLT's median ground error was ~5 m, against ~0.5 m where a lens was solved; with 4 keypoints the lens solved in 64 % of the subsets, with 6 in 93 %. A failed analyser call (e.g. `analyser_timeout`) keeps its own reason, which more keypoints would not fix. A camera motion that is not classified as static falls back (`camera_motion_unknown`): the classification may still be running, may have failed, may not exist for videos uploaded before it, or may have found the motion "unknown".
+
+Both calibration plugins first refuse points that all lie on one pitch line, within 1 m (`points_on_one_line`): exactly on the line the homography is singular, slightly off it regular but meaningless, as the plain DLT showed on 6 near-collinear clicks. This is the annotation-quality meter's minimum (at least one point off the line), checked on the same pitch positions, so a set the meter grades "insufficient" for its line never reaches the fit.
 
 That is what lets the frontend pick this plugin for every video without a lens profile (`usePluginParams.js`, `calibrationParams`): whether the solver can run on it is decided here.
 
-`lens_unusable()` (the fallback): a failed analyser call has already marked the run `ERROR` (its status is polled from the analyser) and may have recorded a `failure_reason` (e.g. `analyser_timeout`). The run carries on, so it is put back to `RUNNING` and that reason becomes the notice instead. A run deleted meanwhile is cancelled, not fallen back, and a lens profile the user picked is not dropped silently either: then the run fails as in the plain DLT.
+`lens_unusable()`: the fallback for `NOT_APPLICABLE` reasons, else the failure above. A run deleted meanwhile is cancelled, not fallen back, and a lens profile the user picked is not dropped silently either: then the run fails as in the plain DLT.
 
 Every run keeps its own calibration, so the variants (with a lens profile, with a solved lens, with none) can be compared and switched between afterwards.
+
+`calibration_static_dlt` (the Ray plugin) rejects a singular homography (e.g. 3 of 4 points on one pitch line), which has no inverse for pitch → video; `projection.pitch_to_video` maps nothing (NaN) through one stored before that check.
 
 ## Lens snapshot
 
 `utils/lens.py`: Gyroflow lens profiles (OpenCV fisheye model, k1..k4) and lenses self-calibrated from the pitch markings (angular polynomial). Everything works on the relative video coordinates ([0, 1] × [0, 1]) used by calibration point correspondences and tracker outputs.
+
+The Gyroflow profiles come from `import_lens_profiles` (the lens profile database at a pinned commit, groups GoPro, DJI and mobile phones). The backend runs it at every start with `--if-missing`, detached from the start itself (`docker-compose*.yml`): it downloads only when no profile of the pinned commit is imported yet, so restarts cost nothing, bumping `DEFAULT_COMMIT` brings the new profiles on the next start, and a failed download (no network) is retried then. Without the flag, or with `--path` to a local checkout, it imports as before.
 
 A lens is stored as an intrinsics *snapshot* (a dict, `CalibrationAssets.lens_intrinsics`) at the video resolution:
 
