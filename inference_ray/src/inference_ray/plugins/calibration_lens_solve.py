@@ -23,7 +23,7 @@ default_parameters = {
     # frames sampled evenly between 5 % and 95 % of the video (static camera) to detect the markings in
     "num_frames": 8,
     # see inference_ray/calib/solver.py:DEFAULT_PARAMETERS
-    "rounds": 5,
+    "rounds": 10,
     "poly_degree": 6,
     "outlier_px": 3.0,
     "first_round_outlier_px": 15.0,
@@ -43,7 +43,7 @@ class CalibrationLensSolve(
     AnalyserPlugin,
     config=default_config,
     parameters=default_parameters,
-    version="0.2",
+    version="0.3",
     requires=requires,
     provides=provides,
 ):

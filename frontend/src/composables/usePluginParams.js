@@ -1255,7 +1255,7 @@ export function calibrationParams() {
       field: "slider",
       min: 1,
       max: 10,
-      value: 5,
+      value: 10,
       step: 1,
       name: "rounds",
       text: t("modal.plugin.calibration_lens_solve.rounds"),

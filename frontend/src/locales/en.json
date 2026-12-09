@@ -1023,7 +1023,7 @@
         "num_frames": "Frames",
         "num_frames_hint": "Number of frames sampled across the video to detect the field markings in.",
         "rounds": "Detection Rounds",
-        "rounds_hint": "Maximum detect-and-fit rounds; stops earlier once no further field markings are found.",
+        "rounds_hint": "Maximum detect-and-fit rounds; stops earlier once the calibration stops changing between rounds (most videos need 4 to 8).",
         "poly_degree": "Polynomial Degree",
         "poly_degree_hint": "Degree of the angular polynomial fitted as the lens distortion model."
       },

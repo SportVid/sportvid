@@ -23,6 +23,8 @@ A prior-free solver: an angular-polynomial lens and one plane homography fitted 
 
 `lens.py`: both models share `K`, `K_new`, `size`, `size_new`, `meta`, `undistort_points`, `distort_points` and `max_ray_angle`. `K_new` / `size_new` describe the undistorted pinhole canvas.
 
+The fitted direction of `AngularLensModel` is `undist_poly` (distorted → undistorted). `distort_points` inverts it numerically (`invert_angular`: safeguarded Newton, bisection where a step leaves the bracket), so pitch points projected into the image land exactly where the solver's fit puts them. `dist_poly`, a sampled polynomial refit of the inverse, only seeds the iteration: on its own it missed the lens by up to ~4 px. `max_ray_angle` is where `undist_poly` stops increasing or reaches 90° (`angular_range`).
+
 ## Marking detection
 
 `detection.detect_line_points`: points on the white pitch markings, found perpendicular to the projected model polylines. A marking needs >= 12 points spanning `min_span_px`.
@@ -51,7 +53,7 @@ Inputs:
 - `init_poly` (`poly_from_lens`): both the start and the weak prior; its linear coefficient fixes the free zoom.
 - `canvas`: `(f, (W, H))` of the undistorted image, the guide lens's: the zoom is the guide's.
 
-Outlier rule: a marking whose median residual exceeds `outlier_px` under the initial lens, with the homography fitted to the keypoints and all markings, is dropped first. It is painted elsewhere than the pitch model puts it, and a straight line in the wrong place would bend the lens to compensate.
+Outlier rule: a marking whose median residual exceeds `outlier_px` under the initial lens, with the homography fitted to the keypoints alone, is dropped first. It is painted elsewhere than the pitch model puts it, and a straight line in the wrong place would bend the lens to compensate. The keypoints judge because their identities are certain: with the homography fitted to the keypoints and all markings together, a majority of misplaced outer lines (a goal line hidden behind a training-goal crossbar, mis-painted touchlines) outvoted the keypoints and got the correct markings dropped. The joint fit then starts from this homography.
 
 ### Self-calibration rounds
 
@@ -59,7 +61,21 @@ Outlier rule: a marking whose median residual exceeds `outlier_px` under the ini
 
 Round 1 starts from a pinhole (f = half the content width). Each round fits f + pose under the current lens, detects the markings around that projection and refits the lens; the next round searches around the new lens. A pinhole guide misses the curved outer lines and makes them look misplaced, so round 1 keeps markings up to `first_round_outlier_px` off and later rounds apply `outlier_px` under the current lens.
 
-It stops after `rounds` or once the detected marking points stop growing, and returns the round whose lens fits the most marking points within `outlier_px` (`_round_score`), not necessarily the last: a round can lose markings the previous one fitted.
+A round's change (`camera_change_px`) is how far the camera, lens plus the pose fitted to the clicks, moved over the pitch from the guide camera its markings were detected under: the median px over a 1 m grid of the pitch. The lens alone is not a good measure: it can trade with the pose (a large lens change that barely moves the camera), and it can swing beyond the outermost marking while staying put at the data.
+
+The rounds run in two phases:
+
+1. Each round judges every marking anew, until the change is below `freeze_px` or after round `freeze_round` at the latest. Then the marking set is frozen at that round's kept markings: nothing is dropped or re-admitted any more, so markings near `outlier_px` cannot flip in and out with small lens changes.
+2. Once frozen and settled (change below `freeze_px`), detection narrows to `frozen_search_px` / `frozen_arc_search_m`. On pitches carrying several sets of lines, the nearest ridge in a wide window can switch between neighbours as the guide moves a few px, and the rounds then never converge.
+
+It stops once the change is below `converge_px`, or after `rounds`, and returns the converged lens, else the one whose camera moved least. A round without a physical pose or without markings ends the rounds and keeps what the earlier ones found. On the DSHS recordings (amateur football, GoPro HERO11, Kinexon positional ground truth) every clip converges within 4–8 rounds; the earlier rule (stop once the detected marking points stop growing) stopped on lenses still moving 3–40 px between rounds.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `rounds` | 10 | maximum rounds |
+| `converge_px` | 0.2 | change below which a round has converged |
+| `freeze_px` / `freeze_round` | 2.0 / 4 | the marking set is frozen once the change is below `freeze_px`, or after round `freeze_round` |
+| `frozen_search_px` / `frozen_arc_search_m` | 8 / 0.5 | detection windows once frozen and settled (lines in px, circles in pitch metres) |
 
 ### Physical gauge
 

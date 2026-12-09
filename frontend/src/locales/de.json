@@ -887,7 +887,7 @@
         "num_frames": "Frames",
         "num_frames_hint": "Anzahl der über das Video verteilten Frames, in denen die Spielfeldmarkierungen gesucht werden.",
         "rounds": "Erkennungs-Durchläufe",
-        "rounds_hint": "Maximale Anzahl an Erkennungs- und Fit-Durchläufen; bricht früher ab, sobald keine weiteren Spielfeldmarkierungen gefunden werden.",
+        "rounds_hint": "Maximale Anzahl an Erkennungs- und Fit-Durchläufen; bricht früher ab, sobald sich die Kalibrierung zwischen zwei Durchläufen nicht mehr ändert (die meisten Videos brauchen 4 bis 8).",
         "poly_degree": "Polynomgrad",
         "poly_degree_hint": "Grad des Winkelpolynoms, das als Modell der Objektivverzeichnung gefittet wird."
       },

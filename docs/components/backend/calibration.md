@@ -47,7 +47,7 @@ A lens is stored as an intrinsics *snapshot* (a dict, `CalibrationAssets.lens_in
 | `camera_matrix_undistorted` | K of the ideal pinhole image the points are undistorted into, px (optional, defaults to `camera_matrix`). Undistorted points are returned relative to `width` × `height` in that image, so they may lie outside [0, 1] |
 | `distortion_coeffs` | `opencv_fisheye`: k1..k4, `theta_d = theta (1 + k1 theta² + … + k4 theta⁸)` |
 | `content_rect_rel` | optional `(x0, y0, w, h)` of the frame region without black bars, relative to the frame; the lens is only defined there |
-| `undist_poly` / `dist_poly` | `angular`: descending coefficients, no constant term; `r_u = tan(undist_poly(r_d))` and its fitted inverse `r_d = dist_poly(arctan(r_u))`, radii normalised by `camera_matrix` / `camera_matrix_undistorted` (sskit / SoccerNet SynLoc convention) |
+| `undist_poly` / `dist_poly` | `angular`: descending coefficients, no constant term; `r_u = tan(undist_poly(r_d))` and its approximate fitted inverse `r_d ≈ dist_poly(arctan(r_u))`, radii normalised by `camera_matrix` / `camera_matrix_undistorted` (sskit / SoccerNet SynLoc convention). `distort_with_snapshot` inverts `undist_poly` exactly (safeguarded Newton); `dist_poly` only seeds it, as on its own it missed the lens by up to ~4 px |
 | `valid_radius` / `max_ray_angle` | `angular`, optional: past these the polynomial isn't one-to-one |
 
 `undistort_with_snapshot` / `distort_with_snapshot` dispatch on `model`. Points the model cannot map (rays at or beyond 90°, or past the radius where the polynomial folds back) come back as NaN. `undistort_points_rel` is equivalent to `cv2.fisheye.undistortPoints(pts, K, D, P=new_camera_matrix or K)` on pixel coordinates.
