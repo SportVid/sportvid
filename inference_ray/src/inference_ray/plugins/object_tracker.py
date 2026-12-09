@@ -55,7 +55,7 @@ class ObjectTracker(
     AnalyserPlugin,
     config=default_config,
     parameters={},
-    version="0.7",
+    version="0.8",
     requires=requires,
     provides=provides
 ):
