@@ -62,9 +62,20 @@ class Command(BaseCommand):
         )
         parser.add_argument("--commit", type=str, default=DEFAULT_COMMIT, help="repository commit to download")
         parser.add_argument("--groups", nargs="+", default=DEFAULT_GROUPS, help="top-level directories to import")
+        parser.add_argument(
+            "--if-missing",
+            action="store_true",
+            help="do nothing if profiles of this commit are already imported (what the backend runs at startup, so "
+            "a restart costs nothing and a new pinned commit is picked up on the next one)",
+        )
 
     def handle(self, *args, **options):
         groups = set(options["groups"])
+        if options["if_missing"] and not options["path"]:
+            have = LensProfile.objects.filter(source_commit=options["commit"]).count()
+            if have:
+                self.stdout.write(f"{have} lens profiles @ {options['commit']} already imported, nothing to do")
+                return
         if options["path"]:
             if not os.path.isdir(options["path"]):
                 raise CommandError(f"Not a directory: {options['path']}")

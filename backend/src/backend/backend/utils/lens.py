@@ -2,7 +2,7 @@
 (angular polynomial), on relative video coordinates. The intrinsics snapshot format: docs/components/backend/calibration.md (Lens snapshot).
 """
 import re
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -233,6 +233,39 @@ def _monotonic_limit(values: np.ndarray, grid: np.ndarray) -> float:
     return float(grid[bad[0]]) if bad.size else float(grid[-1])
 
 
+_R_SCAN = np.linspace(0.0, 4.0, 8001)  # normalised distorted radii scanned by ``_angular_range``
+
+
+def _angular_range(undist_poly: np.ndarray) -> Tuple[float, float]:
+    """``(r_max, theta_max)``: the distorted radius (normalised) up to which ``theta = undist_poly(r_d)`` keeps
+    increasing and stays below 90 deg, and the ray angle there. Past it the lens has no inverse."""
+    th = _polyval(undist_poly, _R_SCAN)
+    bad = np.flatnonzero(~np.isfinite(th[1:]) | (np.diff(th) <= 0) | (th[1:] >= np.pi / 2))
+    k = int(bad[0]) if bad.size else len(_R_SCAN) - 1
+    return float(_R_SCAN[k]), float(th[k])
+
+
+def _invert_angular(theta: np.ndarray, undist_poly: np.ndarray, r_max: float, r0: Optional[np.ndarray] = None,
+                    iterations: int = 60, tol: float = 1e-14) -> np.ndarray:
+    """``r_d`` in ``[0, r_max]`` with ``undist_poly(r_d) = theta``: safeguarded Newton (a step leaving the bracket
+    is replaced by bisection) from ``r0``. ``undist_poly`` increases on ``[0, r_max]``, so the root is unique."""
+    deriv = np.polyder(undist_poly)
+    lo, hi = np.zeros_like(theta), np.full_like(theta, r_max)
+    r = np.clip(np.nan_to_num(r0, nan=0.5 * r_max) if r0 is not None else 0.5 * hi, 0.0, r_max)
+    for _ in range(iterations):
+        f = _polyval(undist_poly, r) - theta
+        lo, hi = np.where(f < 0, r, lo), np.where(f > 0, r, hi)
+        df = _polyval(deriv, r)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            newton = r - f / df
+        r_new = np.where(np.isfinite(newton) & (newton > lo) & (newton < hi), newton, 0.5 * (lo + hi))
+        done = np.max(np.abs(r_new - r), initial=0.0) < tol
+        r = r_new
+        if done:
+            break
+    return r
+
+
 def _fisheye_theta_d(theta: np.ndarray, D: Sequence[float]) -> np.ndarray:
     k1, k2, k3, k4 = (list(D) + [0.0] * 4)[:4]
     t2 = theta * theta
@@ -345,20 +378,27 @@ def distort_points_angular_rel(
     points_rel: Sequence[Sequence[float]],
     camera_matrix: Sequence[Sequence[float]],
     new_camera_matrix: Sequence[Sequence[float]],
-    dist_poly: Sequence[float],
+    undist_poly: Sequence[float],
     width: int,
     height: int,
     max_ray_angle: Optional[float] = None,
+    dist_poly: Optional[Sequence[float]] = None,
 ) -> np.ndarray:
-    """Inverse of ``undistort_points_angular_rel``: ``r_d = dist_poly(arctan(r_u))``."""
-    poly = np.asarray(dist_poly, dtype=np.float64)
+    """Exact inverse of ``undistort_points_angular_rel``: ``r_d`` solving ``undist_poly(r_d) = arctan(r_u)``
+    numerically. ``dist_poly``, the solver's sampled polynomial refit of the inverse, only seeds the iteration: on
+    its own it missed the lens by up to ~4 px, so pitch points drawn into the video landed off their clicks."""
+    poly = np.asarray(undist_poly, dtype=np.float64)
     n = _to_normalized(points_rel, np.asarray(new_camera_matrix, dtype=np.float64), width, height)
     r_u = np.hypot(n[:, 0], n[:, 1])
     theta = np.arctan(r_u)
-    theta_max = _monotonic_limit(_polyval(poly, _THETA), _THETA)
+    r_max, theta_max = _angular_range(poly)
     if max_ray_angle is not None:
         theta_max = min(theta_max, max_ray_angle)
-    return _from_normalized(_rescale(n, r_u, _polyval(poly, theta), theta < theta_max),
+    seed = _polyval(np.asarray(dist_poly, dtype=np.float64), theta) if dist_poly is not None else None
+    r_d = _invert_angular(theta, poly, r_max, r0=seed)
+    # r_d / r_u at the centre, where both vanish
+    r_d = np.where(r_u > 1e-12, r_d, r_u / (float(poly[-2]) or 1.0))
+    return _from_normalized(_rescale(n, r_u, r_d, theta < theta_max),
                             np.asarray(camera_matrix, dtype=np.float64), width, height)
 
 
@@ -399,8 +439,9 @@ def distort_with_snapshot(points_rel: Sequence[Sequence[float]], snapshot: Optio
         )
     if model == MODEL_ANGULAR:
         return distort_points_angular_rel(
-            points, snapshot["camera_matrix"], undistorted_camera_matrix(snapshot), snapshot["dist_poly"],
+            points, snapshot["camera_matrix"], undistorted_camera_matrix(snapshot), snapshot["undist_poly"],
             snapshot["width"], snapshot["height"], max_ray_angle=snapshot.get("max_ray_angle"),
+            dist_poly=snapshot.get("dist_poly"),
         )
     raise ValueError(f"Unknown lens model '{model}'")
 

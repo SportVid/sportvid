@@ -55,7 +55,7 @@ class ObjectTracker(
     AnalyserPlugin,
     config=default_config,
     parameters={},
-    version="0.7",
+    version="0.8",
     requires=requires,
     provides=provides
 ):
@@ -228,7 +228,6 @@ class ObjectTracker(
         tracklets = defaultdict(list)
 
         # -------> 3b) offline refinement (GTA-Link, interpolation) + 4) default team per track from its class votes
-        player_tlwhs = None
         if tracker:
             tracker.finalize()
             trk_det_mapping = TrackClassMapper().map_tracks_to_detections(
@@ -236,7 +235,6 @@ class ObjectTracker(
                 detections=other_dets,
                 iou_thresh=0.3
             )
-            player_tlwhs = [track['track_boxes'] for track in tracker.state]
             for track in tracker.state:
                 frame_id = track['frame_id']
                 frame_time = frame_time_ms(frame_id, fps)
@@ -267,8 +265,6 @@ class ObjectTracker(
         if ball_tracker is not None:
             ball_state = ball_tracker.process({
                 'detections': ball_dets,
-                'players': player_tlwhs,     # kick hints at the players' feet (none in a ball-only run)
-                'box_format': 'tlwh',
                 # None for a fixed camera (mode auto) or mode off
                 'camera_motion': camera.finalize() if camera is not None else None,
             })

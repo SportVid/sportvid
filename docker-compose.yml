@@ -297,11 +297,14 @@ services:
     # PROMETHEUS_MULTIPROC_DIR must exist before gunicorn forks its workers, hence the mkdir.
     # ensure_dev_admin creates the local admin from .env (DEV_ADMIN_*); it refuses outside ENVIRONMENT=local.
     # reconcile_plugin_runs marks runs orphaned by a restart as UNKNOWN once, before gunicorn starts.
+    # import_lens_profiles fetches the Gyroflow lens profiles once per pinned commit, detached so a slow or failed
+    # download never delays the start (it is retried on the next one).
     command: >
       bash -c "
       mkdir -p /tmp/prometheus_multiproc &&
       (uv run --no-sync --package backend python3 backend/src/backend/manage.py ensure_dev_admin || true) &&
       (uv run --no-sync --package backend python3 backend/src/backend/manage.py reconcile_plugin_runs || true) &&
+      (uv run --no-sync --package backend python3 backend/src/backend/manage.py import_lens_profiles --if-missing &) &&
       uv run --no-sync --package backend gunicorn
       --bind 0.0.0.0:${BACKEND_PORT}
       --env SCRIPT_NAME=/api

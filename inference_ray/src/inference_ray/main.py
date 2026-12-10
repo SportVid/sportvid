@@ -1,6 +1,9 @@
 import asyncio
 import functools
+import gc
 import logging
+import sys
+import traceback
 from ray import serve
 from typing import Dict
 from ray.serve import Application
@@ -29,9 +32,8 @@ class Deployment:
         job_id = data.get("job_id")
         logging.debug("[Deployment] job %s inputs=%s parameters=%s", job_id, inputs, parameters)
 
-        # A cancelled job stops at the plugin's next progress report (self.update_callbacks()): CancelCheck
-        # raises PluginCancelled there. ValkeyProgressCallback pushes the progress to valkey under job_id;
-        # the analyser reads it in GetPluginStatus().
+        # A cancelled job stops at the plugin's next progress report (self.update_callbacks()): CancelCheck raises PluginCancelled there. 
+        # ValkeyProgressCallback pushes the progress to valkey under job_id; the analyser reads it in GetPluginStatus().
         cancel = CancelCheck(job_id)
         if cancel.cancelled():
             # cancelled while the request waited in Ray Serve's queue
@@ -65,15 +67,37 @@ class Deployment:
             cancel.event.set()
             logging.info("[Deployment] job %s: request cancelled (client disconnected), stopping the plugin", job_id)
             raise
-        except PluginCancelled:
+        except PluginCancelled as e:
             logging.info("[Deployment] job %s: plugin stopped, the job was cancelled", job_id)
+            # asyncio keeps the exception until the request ends; its frames would keep the plugin's tensors
+            traceback.clear_frames(e.__traceback__)
             return error_response("cancelled", "stopped at a progress report", status_code=409)
         except Exception as e:
             # Ray Serve would answer a plain-text 500; this one tells the analyser what happened.
             logging.exception("[Deployment] job %s: plugin failed", job_id)
+            traceback.clear_frames(e.__traceback__)
             return error_response("plugin_failed", f"{type(e).__name__}: {e}")
+        finally:
+            release_gpu_memory(job_id)
 
         return {x: y.id for x, y in results.items()}
+
+
+def release_gpu_memory(job_id) -> None:
+    """Hand torch's cached GPU memory back to the driver once a request ends (finished, failed or cancelled).
+
+    Plugins build their models per request, so the cache is of no use to the next one. 
+    Only acts if this replica already uses CUDA: 
+        CPU plugins never import torch, and is_initialized() never creates a context.
+    """
+    torch = sys.modules.get("torch")
+    if torch is None or not torch.cuda.is_initialized():
+        return
+    gc.collect()  # tensors held in reference cycles are only freed by the cycle collector
+    reserved = torch.cuda.memory_reserved()
+    torch.cuda.empty_cache()
+    logging.info("[Deployment] job %s: released %.0f MiB of cached GPU memory, %.0f MiB still reserved", job_id,
+                 (reserved - torch.cuda.memory_reserved()) / 1024**2, torch.cuda.memory_reserved() / 1024**2)
 
 
 def error_response(error_type: str, message: str, status_code: int = 500) -> JSONResponse:

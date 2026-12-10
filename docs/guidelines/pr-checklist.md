@@ -19,7 +19,8 @@ Use it before opening a pull request or calling a change done. Each line links t
 
 - [ ] One name in every layer; `ray_plugins` lists every Ray plugin the task calls ([add-plugin.md](add-plugin.md)).
 - [ ] The Ray application is in all four deploy files; `tests/config/test_deploy_files.py` passes ([ray-plugin.md](ray-plugin.md)).
-- [ ] `version` bumped if the logic changed.
+- [ ] `version` bumped if the logic changed in a way that can alter results (any change, not only big ones), then the fingerprints re-pinned with `uv run --package backend --group dev python tests/plugins/ray_plugin_logic.py` and `tests/plugins/ray_plugin_versions.json` committed with the change; otherwise `tests/plugins/test_ray_plugin_versions.py` fails ([ray-plugin.md](ray-plugin.md)).
+- [ ] No bump when results cannot change: comments, docstrings and formatting don't count as logic (no re-pin needed); for a pure refactor (renamed local variable, removed non-docstring string) re-pin without a bump and say so in the commit message. A replaced checkpoint alone needs no bump either ([model-checkpoints.md](model-checkpoints.md)).
 - [ ] `requires`/`provides` use existing types, or the new type comes with its enum value, regenerated stubs and (if stored) a `PluginRunResult` type plus migration ([plugin-data-type.md](plugin-data-type.md)).
 - [ ] A serializer validates the parameters, its defaults match `default_parameters`, and new ID parameters are in `PARAMETER_REFERENCES` ([plugin-backend-task.md](plugin-backend-task.md)).
 - [ ] Weights only through presets and `checked_model_path`; `config/models.sha256` and the README list updated ([model-checkpoints.md](model-checkpoints.md)).

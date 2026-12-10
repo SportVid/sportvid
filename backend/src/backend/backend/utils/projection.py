@@ -55,7 +55,11 @@ def pitch_to_video(points_rel: Sequence[Sequence[float]], homography, lens: Opti
     H = np.asarray(homography, dtype=np.float64)
     pts = np.asarray(points_rel, dtype=np.float64).reshape(-1, 2)
     front = _front_sign(H, lens, None if in_front is None else np.asarray(in_front, dtype=np.float64).reshape(-1, 2))
-    q = _apply(np.linalg.inv(H), pts)
+    try:
+        H_inv = np.linalg.inv(H)
+    except np.linalg.LinAlgError:       # a singular homography (degenerate points) maps nothing back
+        return np.full_like(pts, np.nan)
+    q = _apply(H_inv, pts)
     # H^-1 [p, 1] = [u, 1] / s, with s of the front sign for points in front of the camera
     visible = (np.sign(q[:, 2]) == front) & (np.abs(q[:, 2]) > 1e-12)
     with np.errstate(divide="ignore", invalid="ignore"):

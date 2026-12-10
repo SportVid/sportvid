@@ -321,27 +321,30 @@ def test_ball_tracker_defaults_match_the_plugin():
 
 
 def test_every_overridable_ball_tracker_parameter_is_accepted():
-    """Values come back typed (gate_px and min_fps as floats)."""
+    """Values come back typed (gate_mps, max_gap_s and min_fps as floats)."""
     data = validate({"detector": "rfdetr", "ball_tracker_params": {
-        "min_conf": 0.05, "init_conf": 0.5, "gate_px": 80, "max_gap": 15, "player_hint": True,
-        "decoy_tracklets": False, "min_fps": 12}})
+        "min_conf": 0.05, "init_conf": 0.5, "gate_mps": 50, "max_gap_s": 1, "decoy_tracklets": False,
+        "min_fps": 12}})
     assert data["ball_tracker_params"] == {
-        "min_conf": 0.05, "init_conf": 0.5, "gate_px": 80.0, "max_gap": 15, "player_hint": True,
-        "decoy_tracklets": False, "min_fps": 12.0}
+        "min_conf": 0.05, "init_conf": 0.5, "gate_mps": 50.0, "max_gap_s": 1.0, "decoy_tracklets": False,
+        "min_fps": 12.0}
 
 
 def test_ball_tracker_params_are_merged_with_the_defaults():
     p = validate({"detector": "rfdetr", "ball_tracker_params": {"init_conf": 0.5, "min_fps": 15}})["ball_tracker_params"]
-    assert p["init_conf"] == 0.5 and p["min_fps"] == 15 and p["gate_px"] == default_kalman_ball_params["gate_px"]
+    assert p["init_conf"] == 0.5 and p["min_fps"] == 15 and p["gate_mps"] == default_kalman_ball_params["gate_mps"]
 
 
 @pytest.mark.parametrize("params", [
     pytest.param({"linking": "online"}, id="removed_linking"),
     pytest.param({"static_filter": True}, id="removed_static_filter"),
-    pytest.param({"accel_px": 3.0}, id="internal_accel_px"),
+    pytest.param({"gate_px": 60.0}, id="removed_gate_px"),
+    pytest.param({"max_gap": 20}, id="removed_max_gap"),
+    pytest.param({"player_hint": True}, id="removed_player_hint"),
+    pytest.param({"vel_noise_mps": 20.0}, id="internal_vel_noise_mps"),
     pytest.param({"gate": 10}, id="unknown_key"),
-    pytest.param({"max_gap": 0}, id="max_gap_zero"),
-    pytest.param({"gate_px": -1}, id="negative_gate"),
+    pytest.param({"max_gap_s": 0}, id="max_gap_s_zero"),
+    pytest.param({"gate_mps": -1}, id="negative_gate"),
     pytest.param({"min_conf": 0.5, "init_conf": 0.4}, id="min_conf_above_init_conf"),
 ])
 def test_ball_tracker_rejects_removed_internal_unknown_and_inconsistent_params(params):
