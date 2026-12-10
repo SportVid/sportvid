@@ -244,13 +244,10 @@
       "top": "Genug Punkte, gut verteilt: Objektiv und Spielfeld sollten gut bestimmt sein."
     },
     "draft": {
-      "found_new": "Ungespeicherte Annotation eines neuen Kalibrierungs-Assets gefunden: {points} verschiedene Punkte auf {frames} Frame(s), zuletzt bearbeitet {time}.",
-      "found_asset": "Ungespeicherte Änderungen am Kalibrierungs-Asset „{name}“ gefunden: {points} verschiedene Punkte auf {frames} Frame(s), zuletzt bearbeitet {time}.",
-      "replace_hint": "Wenn Sie eine andere Annotation dieses Videos bearbeiten, wird sie ersetzt.",
-      "restore": "Wiederherstellen",
       "discard": "Verwerfen",
       "unsaved": "Ungespeichert, im Browser gesichert",
-      "unsaved_hint": "Ihre Änderungen bleiben in diesem Browser erhalten, bis Sie das Asset speichern; Neuladen oder ein geschlossener Tab verliert sie nicht. Speichern Sie das Asset, um sie dauerhaft zu sichern und für eine Kalibrierung zu nutzen."
+      "unsaved_hint": "Ihre Änderungen bleiben in diesem Browser erhalten, bis Sie das Asset speichern: Verlassen des Videos, Neuladen oder ein geschlossener Tab verliert sie nicht, und sie kommen zurück, wenn Sie den Kalibrierungs-Editor dieses Videos wieder öffnen. Speichern Sie das Asset, um sie dauerhaft zu sichern und für eine Kalibrierung zu nutzen.",
+      "discard_hint": "Verwirft die ungespeicherten Änderungen: zurück zum gespeicherten Asset bzw. zum Asset-Menü bei einem neuen."
     }
   },
   "position_data": {

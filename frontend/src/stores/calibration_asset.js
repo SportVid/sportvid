@@ -1900,7 +1900,11 @@ export const useCalibrationAssetStore = defineStore(
     const calibrationAssetSaveSuccess = ref(false);
     const calibrationAssetUpdateSuccess = ref(false);
     const calibrationAssetDeleteSuccess = ref(false);
+    // "Create calibration" is the way back into an asset that was never saved, so unsaved work on this
+    // video is restored here instead of the empty template (Discard in the editor drops it).
     const createCalibrationAsset = ({ sport, objectType }) => {
+      flushDraft();
+      if (restoreDraft()) return;
       calibrationAssetType.value = objectType;
       topViewStore.onSportChange(sport);
       calibrationSport.value = topViewStore.currentSport.key;
@@ -2001,6 +2005,7 @@ export const useCalibrationAssetStore = defineStore(
       });
 
     const loadCalibrationAsset = (id) => {
+      flushDraft();
       const calibrationAsset = calibrationAssetsList.value.find((asset) => asset.id === id);
       if (calibrationAsset) {
         calibrationAssetType.value = calibrationAsset.object_type;
@@ -2154,23 +2159,26 @@ export const useCalibrationAssetStore = defineStore(
       },
       { deep: true }
     );
+    // Writes an edit still waiting for the timer now. Called before anything empties or replaces the
+    // editor (leaving the video, a new or loaded asset), which would otherwise make the timer find
+    // nothing edited and drop the last clicks.
+    const flushDraft = () => {
+      if (draftTimer) writeDraft(draftTimerKey);
+    };
     // a reload or a closed tab must not lose the last click still waiting for the timer
     if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", () => {
-        if (draftTimer) writeDraft(draftTimerKey);
-      });
+      window.addEventListener("pagehide", flushDraft);
     }
     watch([() => playerStore.videoId, () => userStore.userId, calibrationMode], refreshStoredDraft, {
       immediate: true,
     });
-    // Puts the draft back into the editor. Its asset is updated on the next save if it still exists,
-    // else the draft becomes a new asset.
-    const restoreDraft = async () => {
+    // Puts the draft back into the editor, at once (the create flow opens the editor only if it has
+    // objects when its dialog closes). Its asset is updated on the next save if it still exists, else
+    // the draft becomes a new asset: checked against the asset list, fetched afterwards if needed.
+    const restoreDraft = () => {
       const draft = readDraft();
       if (!draft) return false;
-      await loadCalibrationAssetsList();
-      const assetExists =
-        draft.assetId !== null &&
+      const hasAsset = () =>
         Object.values(calibrationAssetsList.value ?? {}).some((a) => a.id === draft.assetId);
       calibrationAssetType.value = draft.objectType;
       topViewStore.onSportChange(draft.sport);
@@ -2183,13 +2191,45 @@ export const useCalibrationAssetStore = defineStore(
       frameAnnotations.value = draft.frames ?? {};
       activeFrameKey.value = frameKey(playerStore.currentTime);
       applyFrameToObjects();
-      calibrationAssetId.value = assetExists ? draft.assetId : null;
+      calibrationAssetId.value = draft.assetId;
       calibrationMatrixPersisted.value = [];
       isAssetEdited.value = true;
+      if (draft.assetId !== null && !hasAsset()) {
+        loadCalibrationAssetsList().then(() => {
+          if (calibrationAssetId.value === draft.assetId && !hasAsset()) calibrationAssetId.value = null;
+        });
+      }
       return true;
+    };
+    // Restored without asking: opening the editor of a video with an empty editor brings its unsaved
+    // work back (the editor offers Discard). A reload keeps the session copy instead, which is newer.
+    watch(
+      [calibrationMode, () => calibrationAssetObjects.value.length, storedDraft],
+      () => {
+        if (calibrationMode.value && !calibrationAssetObjects.value.length && storedDraft.value) {
+          restoreDraft();
+        }
+      },
+      { immediate: true }
+    );
+    // Drops the unsaved work: back to the saved asset if there is one, else to the asset menu.
+    const discardDraft = () => {
+      const id = calibrationAssetId.value;
+      clearDraft();
+      isAssetEdited.value = false;
+      if (id !== null && Object.values(calibrationAssetsList.value ?? {}).some((a) => a.id === id)) {
+        loadCalibrationAsset(id);
+      } else {
+        calibrationAssetObjects.value = [];
+        frameAnnotations.value = {};
+        activeFrameKey.value = UNKNOWN_FRAME;
+        calibrationAssetId.value = null;
+        calibrationMatrixPersisted.value = [];
+      }
     };
 
     const resetCalibrationAsset = () => {
+      flushDraft();
       calibrationMode.value = false;
       calibrationAssetObjects.value = [];
       frameAnnotations.value = {};
@@ -2376,8 +2416,7 @@ export const useCalibrationAssetStore = defineStore(
       placedPointCount,
       placedObjectCount,
       storedDraft,
-      restoreDraft,
-      clearDraft,
+      discardDraft,
       annotationQuality,
       minPlacedObjects: MIN_PLACED_OBJECTS,
       goToFrame,

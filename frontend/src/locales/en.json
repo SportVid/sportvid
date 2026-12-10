@@ -287,13 +287,10 @@
       "top": "Enough points, well spread: the lens and the pitch should be pinned down well."
     },
     "draft": {
-      "found_new": "Unsaved annotation of a new calibration asset found: {points} different points on {frames} frame(s), last edited {time}.",
-      "found_asset": "Unsaved changes to the calibration asset “{name}” found: {points} different points on {frames} frame(s), last edited {time}.",
-      "replace_hint": "Editing another annotation of this video replaces it.",
-      "restore": "Restore",
       "discard": "Discard",
       "unsaved": "Unsaved, kept in this browser",
-      "unsaved_hint": "Your changes are kept in this browser until you save the asset, so a reload or a closed tab does not lose them. Save the asset to keep them for good and to use them in a calibration."
+      "unsaved_hint": "Your changes are kept in this browser until you save the asset: leaving the video, a reload or a closed tab does not lose them, and they come back when you open the calibration editor of this video again. Save the asset to keep them for good and to use them in a calibration.",
+      "discard_hint": "Drops the unsaved changes: back to the saved asset, or to the asset menu for a new one."
     }
   },
   "position_data": {

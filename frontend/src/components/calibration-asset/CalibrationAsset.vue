@@ -696,8 +696,8 @@
 
       <AnnotationQualityMeter />
 
-      <!-- Unsaved edits are kept in the browser (a draft per video) until saved: says so, so a
-           reload or a closed tab is no reason to worry, and saving still is. -->
+      <!-- Unsaved edits are kept in the browser (a draft per video) until saved and come back
+           when the editor is opened again: says so, and offers to drop them. -->
       <div
         v-if="calibrationAssetStore.isAssetEdited"
         class="text-caption text-medium-emphasis d-flex align-center mx-2"
@@ -705,6 +705,15 @@
       >
         <v-icon size="small" class="mr-1">mdi-content-save-alert-outline</v-icon>
         {{ $t("calibration_asset.draft.unsaved") }}
+        <v-btn
+          size="x-small"
+          variant="text"
+          class="ml-1"
+          :title="$t('calibration_asset.draft.discard_hint')"
+          @click="calibrationAssetStore.discardDraft()"
+        >
+          {{ $t("calibration_asset.draft.discard") }}
+        </v-btn>
       </div>
 
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
