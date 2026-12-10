@@ -6,10 +6,13 @@ analyser worker stayed blocked. Now abort_plugin() sets the job's cancel flag in
 Ray deployment stops the plugin at its next progress report (CancelCheck) and answers "cancelled".
 """
 import asyncio
+import gc
 import json
+import sys
 import threading
 import time
 import types
+import weakref
 from concurrent.futures import Future
 
 import pytest
@@ -212,6 +215,118 @@ def test_the_analyser_reads_the_answer_as_cancelled():
     with pytest.raises(PluginJobError) as failure:
         read_plugin_response(response)
     assert failure.value.type == "cancelled"
+
+
+# -- GPU memory after a request ----------------------------------------------------------------------------------
+# The deployment hands torch's cached GPU memory back once a request ends, however it ends. The fake torch
+# below keeps these tests torch-free for CI; the last test checks the same on a real GPU where there is one.
+
+class Tensor:
+    pass
+
+
+class GpuPlugin(LoopingPlugin):
+    """A LoopingPlugin whose "GPU tensor" sits in a reference cycle, so only the cycle collector frees it."""
+
+    def __init__(self, fail=False, allocate=Tensor, **kwargs):
+        super().__init__(**kwargs)
+        self.fail, self.allocate, self.tensor = fail, allocate, None
+
+    def __call__(self, inputs, **kwargs):
+        holder: dict = {"tensor": self.allocate()}
+        holder["self"] = holder
+        self.tensor = weakref.ref(holder["tensor"]) if isinstance(holder["tensor"], Tensor) else None
+        result = super().__call__(inputs, **kwargs)
+        if self.fail:
+            raise RuntimeError("CUDA error: out of memory")
+        return result
+
+
+class FakeCuda:
+    """torch.cuda with a context; records whether the plugin's tensor was already freed at each empty_cache()."""
+
+    def __init__(self, plugin, initialized=True):
+        self.plugin, self.initialized, self.freed_at_empty_cache = plugin, initialized, []
+
+    def is_initialized(self):
+        return self.initialized
+
+    def memory_reserved(self):
+        return 0
+
+    def empty_cache(self):
+        assert self.initialized, "empty_cache() without a CUDA context creates one"
+        self.freed_at_empty_cache.append(self.plugin.tensor is not None and self.plugin.tensor() is None)
+
+
+@pytest.fixture
+def no_automatic_gc():
+    """Only an explicit gc.collect() frees the plugin's tensor, so a test can't pass by luck."""
+    gc.disable()
+    yield
+    gc.enable()
+
+
+def fake_torch(monkeypatch, plugin, initialized=True):
+    cuda = FakeCuda(plugin, initialized)
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    return cuda
+
+
+def test_a_cancelled_job_hands_its_gpu_memory_back(cancel_flags, monkeypatch, no_automatic_gc):
+    plugin = GpuPlugin(on_report=lambda n: n == 5 and cancel_flags.add("job-1"))
+    cuda = fake_torch(monkeypatch, plugin)
+
+    response = asyncio.run(deployment(plugin)(Request(BODY)))
+
+    assert response.status_code == 409
+    assert cuda.freed_at_empty_cache == [True]  # emptied once, after the tensor was freed
+
+
+def test_a_failed_job_hands_its_gpu_memory_back(cancel_flags, monkeypatch, no_automatic_gc):
+    plugin = GpuPlugin(seconds=0.05, fail=True)
+    cuda = fake_torch(monkeypatch, plugin)
+
+    response = asyncio.run(deployment(plugin)(Request(BODY)))
+
+    assert json.loads(response.body)["error"]["type"] == "plugin_failed"
+    assert cuda.freed_at_empty_cache == [True]
+
+
+def test_a_finished_job_hands_its_gpu_memory_back(cancel_flags, monkeypatch, no_automatic_gc):
+    plugin = GpuPlugin(seconds=0.05)
+    cuda = fake_torch(monkeypatch, plugin)
+
+    assert asyncio.run(deployment(plugin)(Request(BODY))) == {}
+    assert cuda.freed_at_empty_cache == [True]
+
+
+def test_a_replica_without_a_cuda_context_never_creates_one(cancel_flags, monkeypatch):
+    plugin = GpuPlugin(seconds=0.05)
+    fake_torch(monkeypatch, plugin, initialized=False)  # empty_cache() would fail the test
+
+    assert asyncio.run(deployment(plugin)(Request(BODY))) == {}
+
+
+def test_a_replica_without_torch_still_answers(cancel_flags, monkeypatch):
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+
+    assert asyncio.run(deployment(GpuPlugin(seconds=0.05))(Request(BODY))) == {}
+
+
+def test_a_cancelled_job_leaves_no_cached_memory_on_a_real_gpu(cancel_flags):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("no GPU")
+    torch.cuda.empty_cache()
+    reserved_before = torch.cuda.memory_reserved()
+    plugin = GpuPlugin(allocate=lambda: torch.empty(256 * 1024**2, dtype=torch.uint8, device="cuda"),
+                       on_report=lambda n: n == 5 and cancel_flags.add("job-1"))
+
+    response = asyncio.run(deployment(plugin)(Request(BODY)))
+
+    assert response.status_code == 409
+    assert torch.cuda.memory_reserved() <= reserved_before  # the 256 MiB went back to the driver
 
 
 # -- analyser abort_plugin ---------------------------------------------------------------------------------------
