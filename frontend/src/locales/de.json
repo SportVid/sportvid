@@ -215,7 +215,7 @@
       "lens_profile": "Objektivprofil: {name}",
       "lens_solved": "Objektiv aus dem Video gelöst",
       "no_lens": "Ohne Entzerrung",
-      "lens_notice": "Es konnte keine passende Linse gefunden werden, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin.",
+      "lens_notice": "Für dieses Video war keine Objektiventzerrung möglich, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin.",
       "lens_notice_reason": "Grund: {reason}",
       "error": "{value} m Fehler",
       "error_unknown": "Fehler unbekannt",
@@ -254,6 +254,30 @@
       "min_hint": "Die Punkte aller Frames werden gemeinsam gefittet, derselbe Marker auf mehreren Frames zählt einmal. Wiederholungen mitteln nur den Klickfehler.",
       "unknown_time": "Zeit nicht gespeichert",
       "delete": "Punkte dieses Frames entfernen"
+    },
+    "quality": {
+      "title": "Kalibrierqualität der bisher gesetzten Punkte",
+      "levels": {
+        "insufficient": "Unzureichend",
+        "weak": "Schwach",
+        "fair": "Mittel",
+        "good": "Gut",
+        "strong": "Stark"
+      },
+      "measures": "{count} verschiedene Punkte, {off_line} abseits der Linie, auf der die meisten liegen, über {spread} % des Bildes verteilt.",
+      "next": "Für die nächste Stufe:",
+      "hints": {
+        "more_points": "mindestens {count} verschiedene Punkte setzen",
+        "off_line": "Punkte abseits der Linie setzen, auf der die meisten liegen (mindestens {off_line} daneben), z. B. den Elfmeterpunkt oder die hintere Ecke des Strafraums",
+        "spread": "die Punkte über mehr vom Bild verteilen (mindestens {spread} % des Bildes), auch nahe den Rändern und nah an der Kamera"
+      },
+      "top": "Genug Punkte, gut verteilt: Objektiv und Spielfeld sollten gut bestimmt sein."
+    },
+    "draft": {
+      "discard": "Verwerfen",
+      "unsaved": "Ungespeichert, im Browser gesichert",
+      "unsaved_hint": "Ihre Änderungen bleiben in diesem Browser erhalten, bis Sie das Asset speichern: Verlassen des Videos, Neuladen oder ein geschlossener Tab verliert sie nicht, und sie kommen zurück, wenn Sie den Kalibrierungs-Editor dieses Videos wieder öffnen. Speichern Sie das Asset, um sie dauerhaft zu sichern und für eine Kalibrierung zu nutzen.",
+      "discard_hint": "Verwirft die ungespeicherten Änderungen: zurück zum gespeicherten Asset bzw. zum Asset-Menü bei einem neuen."
     }
   },
   "position_data": {
@@ -847,8 +871,9 @@
         "pitch_too_small": "Ein Spielfeld von {field_length} × {field_width} m ist zu klein für die Standardmarkierungen.",
         "camera_not_static": "Die Linsenkalibrierung braucht eine statische Kamera (erkannt: {camera_motion}).",
         "camera_motion_unknown": "Die Linsenkalibrierung braucht eine statische Kamera, die Kamerabewegung dieses Videos wurde aber (noch) nicht als statisch erkannt.",
-        "not_enough_keypoints": "Mindestens {required} verschiedene Keypoints nötig, gesetzt: {count}.",
-        "lens_solver_failed": "Für dieses Video konnte keine Linse bestimmt werden.",
+        "not_enough_keypoints": "Die Objektivkalibrierung braucht mindestens {required} verschiedene Keypoints, gesetzt: {count}. Verteilen Sie sie über das sichtbare Spielfeld, auch nahe den Bildrändern und nahe der Kamera, und starten Sie die Kalibrierung erneut.",
+        "lens_solver_failed": "Aus den gesetzten Keypoints konnte keine Linse bestimmt werden. Setzen Sie mindestens 6 verschiedene Keypoints, verteilt über das sichtbare Spielfeld, auch nahe den Bildrändern und nahe der Kamera, und starten Sie die Kalibrierung erneut.",
+        "points_on_one_line": "Alle gesetzten Punkte liegen auf einer Spielfeldlinie, daraus lässt sich die Kalibrierung nicht bestimmen. Setzen Sie auch Punkte abseits dieser Linie, z. B. den Elfmeterpunkt oder die hinteren Ecken des Strafraums, und starten Sie die Kalibrierung erneut.",
         "calibration_not_computed": "Die Kalibrierung ist noch nicht berechnet; bitte erst eine Kalibrierung darauf ausführen.",
         "pitch_limiter_not_on_pitch": "Ein Punkt der Spielfläche liegt nicht auf dem Spielfeld (außerhalb des Bildes, über dem Horizont oder weit neben dem Feld).",
         "invalid_pitch_limiter": "Die Spielfläche braucht mindestens 3 Punkte, die nicht auf einer Linie liegen.",
@@ -883,7 +908,7 @@
           "lens_profile": "DLT mit Objektivprofil „{name}“",
           "lens_solved": "DLT mit aus dem Video bestimmtem Objektiv",
           "no_lens": "DLT ohne Objektiventzerrung",
-          "no_lens_hint": "Es konnte keine passende Linse gefunden werden, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin."
+          "no_lens_hint": "Für dieses Video war keine Objektiventzerrung möglich, die Punkte wurden vor der Kalibrierung daher nicht entzerrt. Die Kalibrierung ist wahrscheinlich ungenauer, besonders zu den Bildrändern hin."
         }
       },
       "advanced_options": "Erweiterte Optionen",
@@ -1038,12 +1063,12 @@
       },
       "calibration_lens_solve": {
         "plugin_name": "Objektiv-Selbstkalibrierung + DLT aus annotierten Landmarken",
-        "plugin_description": "Schätzt die Objektivverzeichnung einer statischen Kamera aus dem Video selbst: aus den annotierten Landmarken und den darum herum aufgemalten Spielfeldmarkierungen, ohne Objektivprofil. Die Homographie wird anschließend auf den entzerrten Landmarken bestimmt. Benötigt eine statische Kamera und mindestens 6 über das Bild verteilte Landmarken; andernfalls wird die Homographie ohne Entzerrung auf den Landmarken bestimmt und die Kalibrierung entsprechend markiert.",
-        "calibration_id_hint": "Wählen Sie ein Kalibrierungs-Asset, dessen Landmarken auf der Spielfeldvorlage platziert sind.",
+        "plugin_description": "Schätzt die Objektivverzeichnung einer statischen Kamera aus dem Video selbst: aus den annotierten Landmarken und den darum herum aufgemalten Spielfeldmarkierungen, ohne Objektivprofil. Die Homographie wird anschließend auf den entzerrten Landmarken bestimmt. Benötigt mindestens 6 über das sichtbare Spielfeld verteilte Landmarken; mit weniger, oder wenn sich aus ihnen keine Linse bestimmen lässt, bricht der Lauf ab und fordert mehr oder besser verteilte Landmarken an. Nur für Videos, auf die die Objektivkalibrierung nicht anwendbar ist (andere Sportart, keine statische Kamera), wird die Homographie ohne Entzerrung bestimmt und die Kalibrierung entsprechend markiert.",
+        "calibration_id_hint": "Wählen Sie ein Kalibrierungs-Asset mit mindestens 6 auf der Spielfeldvorlage platzierten Landmarken, verteilt über das sichtbare Spielfeld.",
         "num_frames": "Frames",
         "num_frames_hint": "Anzahl der über das Video verteilten Frames, in denen die Spielfeldmarkierungen gesucht werden.",
         "rounds": "Erkennungs-Durchläufe",
-        "rounds_hint": "Maximale Anzahl an Erkennungs- und Fit-Durchläufen; bricht früher ab, sobald keine weiteren Spielfeldmarkierungen gefunden werden.",
+        "rounds_hint": "Maximale Anzahl an Erkennungs- und Fit-Durchläufen; bricht früher ab, sobald sich die Kalibrierung zwischen zwei Durchläufen nicht mehr ändert (die meisten Videos brauchen 4 bis 8).",
         "poly_degree": "Polynomgrad",
         "poly_degree_hint": "Grad des Winkelpolynoms, das als Modell der Objektivverzeichnung gefittet wird."
       },

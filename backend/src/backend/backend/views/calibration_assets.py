@@ -10,7 +10,8 @@ from backend.models import CalibrationAssets
 from backend.models import PluginRun
 from backend.utils.pitch import normalize_sport, object_pitch_positions, pitch_markings
 from backend.utils.projection import is_calibrated, pitch_to_video, project_polylines, to_json_points, video_to_pitch
-from backend.permissions import writable
+from backend.permissions import readable, writable
+from backend.utils.annotation_quality import annotation_quality
 from backend.utils.api import ApiView
 
 
@@ -246,3 +247,38 @@ class CalibrationAssetsProject(ApiView):
         else:
             return JsonResponse({"status": "error", "type": "wrong_direction"})
         return JsonResponse({"status": "ok", "points": to_json_points(projected)})
+
+
+class CalibrationAssetsAnnotationQuality(ApiView):
+    """How well the points clicked so far can pin down a calibration, for the meter shown while annotating
+    (``utils/annotation_quality.py``). Works on unsaved annotations: {"video_id", "sport", "object_type",
+    "points": [{"name", "pitch": [{x, y}] (template position, relative), "video": [{x, y}, ...] (relative: its first point
+    on every frame it is placed on, the one the DLT fits)}]}. The pitch positions are placed as the DLT task places them (metric model by name, else the
+    template position, on the video's pitch size); repeats of one pitch position count once, their clicks averaged.
+    Returns {"quality": {level, label, max_level, measures, next, hints}}."""
+    def post(self, request):
+        data = request.data
+        video = None
+        if data.get("video_id"):
+            try:
+                video = readable(Video, request.user).get(id=data.get("video_id"))
+            except (Video.DoesNotExist, ValidationError, ValueError):
+                return JsonResponse({"status": "error", "type": "not_exist"})
+        sport = normalize_sport(data.get("sport"), video.sport if video else None)
+        length = (video.field_length if video else None) or 105.0
+        width = (video.field_width if video else None) or 68.0
+        by_position = {}
+        for point in data.get("points") or []:
+            clicks = [(c["x"], c["y"]) for c in point.get("video") or []
+                      if c and c.get("x") is not None and c.get("y") is not None]
+            if not clicks:
+                continue
+            _, positions = object_pitch_positions(sport, data.get("object_type"), point.get("name") or "",
+                                                  point.get("pitch") or [], length, width)
+            if not positions:
+                continue
+            key = (round(positions[0][0] * length, 3), round(positions[0][1] * width, 3))
+            by_position.setdefault(key, []).extend(clicks)
+        pitch_m = [list(k) for k in by_position]
+        video_rel = [np.mean(v, axis=0).tolist() for v in by_position.values()]
+        return JsonResponse({"status": "ok", "quality": annotation_quality(video_rel, pitch_m)})

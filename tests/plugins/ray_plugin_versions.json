@@ -12,12 +12,12 @@
     "logic": "3d93ab645e97ef996bf954443f6f032d70ffbf2e3e569309b752f4b7af1ed40f"
   },
   "calibration_lens_solve": {
-    "version": "0.2",
-    "logic": "a82300100f90fa535afaf4ead97785342dda6ad01205bdaa02ee14e6a3a9bae0"
+    "version": "0.4",
+    "logic": "a48e4778fb118493d7c90bb5572b41da718568189cfae5130050519b95df1081"
   },
   "calibration_static_dlt": {
-    "version": "0.1",
-    "logic": "e85cc21a134d7c555bbc9290058349b9755cfd3e08de3e223418a5c6e4ed0efc"
+    "version": "0.2",
+    "logic": "d2d8d1ecd3aec48d29fbfc8746adffb4cacd1df305eb89d0e6e3967e5192ac05"
   },
   "camera_motion_classifier": {
     "version": "0.1",
@@ -52,8 +52,8 @@
     "logic": "dea95a8f4db39173a1868dcf46cd1b18712067a8019995eb155c921fd7d271e0"
   },
   "object_tracker": {
-    "version": "0.6",
-    "logic": "a85b143780e187ce9f1550a4bf206f7c169d1443833fa1c247179f2a6b1f84b1"
+    "version": "0.8",
+    "logic": "1a555a5db7d335304937a0ae784872ad050cc643f81147301d12be1793ed11cd"
   },
   "osnet_reid": {
     "version": "0.4",

@@ -706,6 +706,28 @@
       </v-btn>
       <ModalCameraView v-if="showModalCameraView" v-model="showModalCameraView" />
 
+      <AnnotationQualityMeter />
+
+      <!-- Unsaved edits are kept in the browser (a draft per video) until saved and come back
+           when the editor is opened again: says so, and offers to drop them. -->
+      <div
+        v-if="calibrationAssetStore.isAssetEdited"
+        class="text-caption text-medium-emphasis d-flex align-center mx-2"
+        :title="$t('calibration_asset.draft.unsaved_hint')"
+      >
+        <v-icon size="small" class="mr-1">mdi-content-save-alert-outline</v-icon>
+        {{ $t("calibration_asset.draft.unsaved") }}
+        <v-btn
+          size="x-small"
+          variant="text"
+          class="ml-1"
+          :title="$t('calibration_asset.draft.discard_hint')"
+          @click="calibrationAssetStore.discardDraft()"
+        >
+          {{ $t("calibration_asset.draft.discard") }}
+        </v-btn>
+      </div>
+
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
         <div class="text-caption coords-live">
           X:&nbsp;<template v-if="overlayHoverPos"
@@ -757,6 +779,7 @@ import { useCalibrationAssetStore } from "@/stores/calibration_asset";
 import { useVideoStore } from "@/stores/video";
 import { usePlayerStore } from "@/stores/player";
 import CalibrationAssetMenu from "@/components/calibration-asset/CalibrationAssetMenu.vue";
+import AnnotationQualityMeter from "@/components/calibration-asset/AnnotationQualityMeter.vue";
 import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCalibrationAssetCreate.vue";
 import ModalCalibrationAssetSave from "@/components/calibration-asset/ModalCalibrationAssetSave.vue";
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";

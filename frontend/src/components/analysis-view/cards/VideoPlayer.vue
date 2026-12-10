@@ -214,6 +214,8 @@
               :height="videoSize.height"
               style="position: absolute; top: 0; left: 0; pointer-events: none"
             >
+              <!-- The dark outline keeps every palette colour visible: the clicks sit on white pitch
+                   lines and grass, where the light and green ones would otherwise vanish. -->
               <template v-for="o in calibrationAssetStore.filteredVideoObject">
                 <circle
                   v-if="o.videoCoordsRel.length === 1"
@@ -223,7 +225,8 @@
                   :cy="o.videoCoordsRel[0].y * videoSize.height"
                   r="6"
                   :fill="calibrationAssetStore.objectColorMap[o.id] ?? 'red'"
-                  fill-opacity="0.8"
+                  stroke="rgba(0, 0, 0, 0.85)"
+                  stroke-width="2"
                   style="pointer-events: all"
                   @mouseenter="calibrationAssetStore.hoveredVideoObject = o.id"
                   @mouseleave="calibrationAssetStore.hoveredVideoObject = null"

@@ -118,6 +118,36 @@ def test_calibration_with_too_few_points(video, grpc_settings):
     assert run.failure_reason["details"] == {"count": 0, "required": 4}
 
 
+def asset_with_points(video, pitch_rel):
+    """A calibration asset with custom points at ``pitch_rel`` (relative pitch coordinates), clicked anywhere."""
+    asset = CalibrationAssets.objects.create(
+        owner=video.owner, video=video, name="cal", sport="soccer", object_type="custom"
+    )
+    for i, (x, y) in enumerate(pitch_rel):
+        asset.object_data.create(
+            name=f"p{i}", active=False, time=0.0, comp_area_coords_rel=[{"x": x, "y": y, "z": 0}],
+            video_coords_rel=[{"x": 0.1 + 0.15 * i, "y": 0.5 + 0.01 * i, "z": 0}],
+        )
+    return asset
+
+
+def test_calibration_with_all_points_on_one_line(video, grpc_settings):
+    """Points along the goal line (here within 0.5 m of it) give a homography that fits nothing but that line: the
+    run fails and asks for points off it, as the annotation-quality meter grades such a set "insufficient"."""
+    on_line = [(0.5 / 105.0 * (i % 2), y) for i, y in enumerate((0.1, 0.3, 0.5, 0.7, 0.9, 0.95))]
+    run = run_plugin_now(video, "calibration_static_dlt", {"calibration_id": asset_with_points(video, on_line).id.hex})
+    assert run.failure_reason["type"] == "points_on_one_line"
+    assert run.failure_reason["details"] == {"off_line": 0, "required": 1}
+
+
+def test_one_point_off_the_line_is_enough_to_get_past_the_check(video, grpc_settings):
+    """The control: the penalty mark next to the goal-line points (the run fails later, at the analyser this test
+    has none of)."""
+    points = [(0.0, y) for y in (0.1, 0.3, 0.5, 0.7)] + [(11.0 / 105.0, 0.5)]
+    run = run_plugin_now(video, "calibration_static_dlt", {"calibration_id": asset_with_points(video, points).id.hex})
+    assert run.failure_reason["type"] != "points_on_one_line"
+
+
 def keypoints(count):
     """``count`` distinct clicked pitch keypoints."""
     return [{"name": f"keypoint_{i}"} for i in range(count)]
@@ -158,13 +188,11 @@ def test_lens_solver_needs_six_keypoints(video, grpc_settings):
 @pytest.mark.parametrize("motion, sport, clicks, notice", [
     pytest.param(Video.CAMERA_MOTION_PAN, "soccer", keypoints(6), "camera_not_static", id="moving_camera"),
     pytest.param(Video.CAMERA_MOTION_STATIC, "handball", keypoints(6), "unsupported_sport", id="no_pitch_model"),
-    pytest.param(Video.CAMERA_MOTION_STATIC, "soccer", keypoints(5), "not_enough_keypoints", id="too_few_keypoints"),
-    pytest.param(Video.CAMERA_MOTION_STATIC, "soccer", keypoints(5) + keypoints(5), "not_enough_keypoints",
-                 id="repeated_clicks_count_once"),
 ])
-def test_lens_solver_falls_back_instead_of_failing(video, motion, sport, clicks, notice, grpc_settings):
-    """What the solver needs and doesn't get doesn't fail the run: lens_intrinsics returns no lens, so the
-    homography is fitted without undistortion, and the reason is kept as the calibration's lens_notice
+def test_lens_solver_that_does_not_apply_falls_back_instead_of_failing(video, motion, sport, clicks, notice,
+                                                                       grpc_settings):
+    """A video the solver can't run on doesn't fail the run: lens_intrinsics returns no lens, so the homography is
+    fitted without undistortion, and the reason is kept as the calibration's lens_notice
     (test_lens_solve_fallback.py runs the whole task)."""
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
@@ -172,3 +200,18 @@ def test_lens_solver_falls_back_instead_of_failing(video, motion, sport, clicks,
     task = CalibrationLensSolve()
     assert task.lens_intrinsics(None, video, clicks, 105.0, 68.0, sport, None) is None
     assert task.lens_notice["type"] == notice
+
+
+@pytest.mark.parametrize("clicks", [
+    pytest.param(keypoints(5), id="too_few_keypoints"),
+    pytest.param(keypoints(5) + keypoints(5), id="repeated_clicks_count_once"),
+])
+def test_too_few_keypoints_fail_instead_of_falling_back(video, clicks, grpc_settings):
+    """Where the solver applies, too few keypoints fail the run with advice rather than a silent pinhole fit."""
+    from backend.tasks.calibration_lens_solve import CalibrationLensSolve
+
+    video.camera_motion = Video.CAMERA_MOTION_STATIC
+    with pytest.raises(TaskFailure) as failure:
+        CalibrationLensSolve().lens_intrinsics(None, video, clicks, 105.0, 68.0, "soccer", None)
+    assert failure.value.type == "not_enough_keypoints"
+    assert failure.value.details == {"count": 5, "required": 6}

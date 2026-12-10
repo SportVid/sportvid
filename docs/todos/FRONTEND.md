@@ -29,7 +29,6 @@ Nothing open.
 
 ## App setup and config
 
-
 ## Routing
 
 Nothing open.

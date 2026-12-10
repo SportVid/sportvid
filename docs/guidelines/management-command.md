@@ -15,7 +15,7 @@ Use it for one-off, maintenance or admin scripts that run against the backend's 
 2. Run it locally: `docker compose exec backend python3 backend/src/backend/manage.py <name> [args]`.
 3. On a server: `./manage.sh <env> shell backend`, then `python3 backend/src/backend/manage.py <name>`.
 
-Existing commands: `user_add [--role]`, `video_add`, `run_plugins` (synchronous run, `--dry_run`), `video_export`, `user_change_limits`, `reconcile_plugin_runs` (runs at backend start), `recompute_storage_usage [--apply]`, `cleanup_orphans [--delete] [--store …]`, `import_lens_profiles`, `ensure_dev_admin` (local only), plus older data-migration helpers (`update_data`, `user_migrate`, `video_convert_folder_struct`).
+Existing commands: `user_add [--role]`, `video_add`, `run_plugins` (synchronous run, `--dry_run`), `video_export`, `user_change_limits`, `reconcile_plugin_runs` (runs at backend start), `recompute_storage_usage [--apply]`, `cleanup_orphans [--delete] [--store …]`, `import_lens_profiles [--if-missing]` (runs at backend start), `ensure_dev_admin` (local only), plus older data-migration helpers (`update_data`, `user_migrate`, `video_convert_folder_struct`).
 
 ## Done when
 
