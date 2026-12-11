@@ -823,26 +823,28 @@ export const useTopViewStore = defineStore(
         .sort((a, b) => a - b);
     });
 
-    const currentFrameKey = computed(() => {
-      const data = positionDataTopView.value;
-      if (!data) return undefined;
+    // Unrounded playback time (ms) while a playback runs, set every animation frame by TopView.vue, so the pitch
+    // view moves between the data frames instead of stepping from one to the next; null when nothing plays (the
+    // frame-rounded time is used then). Not persisted.
+    const renderTimeMs = ref(null);
 
-      const target =
-        Number(playerStore.isSynced ? playerStore.currentTime : currentTime.value) +
-        Number(currentTimeOffset.value);
+    // Positions are blended between two consecutive data frames at most this far apart; a longer step is a gap
+    // in the data and is not bridged (the earlier frame is shown until the next one).
+    const MAX_BLEND_GAP_MS = 250;
 
-      if (_isCompact.value) {
-        const idx = data.getFrameIndex(target);
-        return idx >= 0 ? data.getTimestamp(idx) : undefined;
-      }
+    const _frameTime = () =>
+      Number(playerStore.isSynced ? playerStore.currentTime : currentTime.value) +
+      Number(currentTimeOffset.value);
 
-      // Fallback for plain-object mode (bbox path)
+    // Index of the last data frame at or before `target`: -1 before the first frame of compact data, 0 for plain
+    // data (whose first frame is shown from the start).
+    function _frameIndexAt(target) {
+      if (_isCompact.value) return positionDataTopView.value.getFrameIndex(target);
       const keys = sortedFrameKeys.value;
-      if (!keys.length) return undefined;
+      if (!keys.length) return -1;
       let lo = 0;
       let hi = keys.length - 1;
-      if (target < keys[0]) return keys[0];
-      if (target >= keys[hi]) return keys[hi];
+      if (target >= keys[hi]) return hi;
       while (lo < hi) {
         const mid = (lo + hi + 1) >>> 1;
         if (keys[mid] <= target) {
@@ -851,19 +853,49 @@ export const useTopViewStore = defineStore(
           hi = mid - 1;
         }
       }
-      return keys[lo];
+      return lo;
+    }
+
+    const _frameTimestamp = (i) =>
+      _isCompact.value ? positionDataTopView.value.getTimestamp(i) : sortedFrameKeys.value[i];
+
+    const _frameByIndex = (i) =>
+      _isCompact.value
+        ? positionDataTopView.value.getFrameByIndex(i)
+        : positionDataTopView.value[sortedFrameKeys.value[i]] || [];
+
+    const currentFrameKey = computed(() => {
+      if (!positionDataTopView.value) return undefined;
+      const i = _frameIndexAt(_frameTime());
+      return i >= 0 ? _frameTimestamp(i) : undefined;
     });
 
-    // Materialized players for the current frame. Components should use this
-    // instead of positionDataTopView[frameKey] for single-frame access.
+    // Materialized players at the current time. Components should use this instead of positionDataTopView[frameKey]
+    // for single-frame access. Between two data frames an entity present in both (same id and team) is placed
+    // linearly between its two positions, by time; the rows are copies, the data itself is never changed.
     const currentFramePlayers = computed(() => {
-      const data = positionDataTopView.value;
-      const fk = currentFrameKey.value;
-      if (!data || fk === undefined) return [];
-      if (_isCompact.value) {
-        return data.getFrame(fk);
-      }
-      return data[fk] || [];
+      if (!positionDataTopView.value) return [];
+      const target =
+        renderTimeMs.value === null
+          ? _frameTime()
+          : renderTimeMs.value + Number(currentTimeOffset.value);
+      const i = _frameIndexAt(target);
+      if (i < 0) return [];
+      const frame = _frameByIndex(i);
+      const t0 = _frameTimestamp(i);
+      const t1 = _frameTimestamp(i + 1);
+      if (t1 === undefined || target <= t0 || t1 - t0 > MAX_BLEND_GAP_MS) return frame;
+
+      const alpha = (target - t0) / (t1 - t0);
+      const next = new Map(_frameByIndex(i + 1).map((p) => [`${p[1]}_${p[0]}`, p]));
+      return frame.map((p) => {
+        const q = next.get(`${p[1]}_${p[0]}`);
+        if (!q) return p;
+        const blended = p.slice();
+        blended[3] = p[3] + (q[3] - p[3]) * alpha;
+        blended[4] = p[4] + (q[4] - p[4]) * alpha;
+        return blended;
+      });
     });
 
     /**
@@ -1004,6 +1036,7 @@ export const useTopViewStore = defineStore(
       currentFrameKey,
       sortedFrameKeys,
       currentTimeOffset,
+      renderTimeMs,
     };
   },
   {

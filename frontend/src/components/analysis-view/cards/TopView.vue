@@ -1376,7 +1376,7 @@ function onCanvasMouseMove(event) {
 // Redraw when frame or relevant state changes
 watch(
   [
-    () => topViewStore.currentFrameKey,
+    () => topViewStore.currentFramePlayers,
     () => topViewStore.showPlayerId,
     () => topViewStore.showSpaceControl,
     () => topViewStore.showEffectivePlayingSpace,
@@ -1453,6 +1453,8 @@ const startTimer = () => {
       return;
     }
     const elapsed = timestamp - lastTimestamp;
+    // unrounded time for the blended positions between the frame steps below
+    topViewStore.renderTimeMs = progress.value + Math.min(elapsed, frameInterval);
     if (elapsed >= frameInterval) {
       lastTimestamp = timestamp;
       const next = progress.value + frameInterval;
@@ -1477,7 +1479,34 @@ const stopTimer = () => {
     topViewTimer = null;
     lastTimestamp = null;
   }
+  topViewStore.renderTimeMs = null;
 };
+
+// While the synced video plays, read its unrounded time every animation frame, so the pitch view moves at the
+// display's rate between the data frames (playerStore.currentTime is rounded to video frames).
+let videoRenderLoop = null;
+const stopVideoRenderLoop = () => {
+  if (videoRenderLoop) {
+    cancelAnimationFrame(videoRenderLoop);
+    videoRenderLoop = null;
+  }
+  if (!topViewTimer) topViewStore.renderTimeMs = null;
+};
+const startVideoRenderLoop = () => {
+  stopVideoRenderLoop();
+  const tick = () => {
+    const video = playerStore.videoElement;
+    if (video) topViewStore.renderTimeMs = video.currentTime * 1000;
+    videoRenderLoop = requestAnimationFrame(tick);
+  };
+  videoRenderLoop = requestAnimationFrame(tick);
+};
+watch(
+  [() => playerStore.playing, () => playerStore.isSynced],
+  ([playing, synced]) => (playing && synced ? startVideoRenderLoop() : stopVideoRenderLoop()),
+  { immediate: true }
+);
+onBeforeUnmount(stopVideoRenderLoop);
 
 const hovering = ref(false);
 const isTopViewFullscreen = ref(false);
