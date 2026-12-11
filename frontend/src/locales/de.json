@@ -399,8 +399,10 @@
       "display_mode": {
         "title": "Anzeigemodus",
         "heatmap": "Heatmap",
-        "movement": "Bewegung"
-      }
+        "movement": "Bewegung",
+        "average": "Ø-Position"
+      },
+      "show_spread": "Streuung anzeigen"
     },
     "events": {
       "no_events": "Keine Events im ausgewählten Zeitraum.",
@@ -831,6 +833,52 @@
           "team_name": "Teamname"
         },
         "file_name": "kpi_aggregiert_daten"
+      },
+      "pdf_report": {
+        "export_name": "PDF-Report",
+        "file_name": "report",
+        "include_team_summary": "Team-Übersicht",
+        "include_top_lists": "Top-Listen",
+        "include_player_tables": "Spielertabellen",
+        "title": "Analyse-Report",
+        "no_data": "Für die gewählten Teams und den Zeitraum liegen keine Metriken vor.",
+        "info": {
+          "time_range": "Zeitraum",
+          "play_area": "Spielfeldbereich",
+          "play_area_limited": "auf den Spielbereich des Pitch-Filters begrenzt",
+          "play_area_full": "gesamtes Spielfeld",
+          "created": "Erstellt am {date}"
+        },
+        "sections": {
+          "team_summary": "Team-Übersicht",
+          "top_lists": "Top {n}",
+          "player_tables": "KPIs pro Spieler",
+          "average_positions": "Durchschnittspositionen",
+          "heatmaps": "Heatmaps",
+          "movement": "Bewegung"
+        },
+        "summary": {
+          "kpi": "Metrik",
+          "total_or_max": "Summe / Max.",
+          "average": "Ø pro Spieler",
+          "player_count": "Spieler"
+        },
+        "player": {
+          "number": "Nr.",
+          "name": "Name",
+          "player": "Spieler"
+        },
+        "kpi": {
+          "distance": "Distanz [m]",
+          "velocity_max": "V",
+          "equivalent_distance": "Äquiv. Distanz [m]",
+          "metabolic_work": "Met. Arbeit [J/kg]",
+          "centroid_distance_max": "Zentroiddist."
+        },
+        "include_average_positions": "Durchschnittspositionen",
+        "include_heatmaps": "Heatmaps pro Team",
+        "average_hint": "Blassere Punkte: kürzere Einsatzzeit.",
+        "include_movement": "Bewegung pro Team"
       },
       "json": {
         "export_name": "JSON"

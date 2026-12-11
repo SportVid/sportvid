@@ -80,7 +80,8 @@ export const useVisualizationStore = defineStore(
     // null = not yet initialized; TabWindowKPI seeds this with "everyone
     // selected" on first use, same as its previous non-persisted default.
     const kpiSelectedPlayerIds = ref(null);
-    const heatmapDisplayMode = ref("heatmap"); // 'heatmap' | 'movement'
+    const heatmapDisplayMode = ref("heatmap"); // 'heatmap' | 'movement' | 'average'
+    const averagePositionShowSpread = ref(true); // 'average' mode: 1-SD ellipse per player
     const heatmapSelectedPlayerIds = ref([]);
 
     const loadKpiData = async (trackingDataId) => {
@@ -158,6 +159,7 @@ export const useVisualizationStore = defineStore(
       kpiVelocityUnit,
       kpiSelectedPlayerIds,
       heatmapDisplayMode,
+      averagePositionShowSpread,
       heatmapSelectedPlayerIds,
       resetKpiData,
     };
@@ -174,6 +176,7 @@ export const useVisualizationStore = defineStore(
         "kpiVelocityUnit",
         "kpiSelectedPlayerIds",
         "heatmapDisplayMode",
+        "averagePositionShowSpread",
         "heatmapSelectedPlayerIds",
       ],
       storage: sessionStorage,

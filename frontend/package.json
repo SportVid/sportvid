@@ -20,6 +20,7 @@
     "lodash": "^4.17.21",
     "mathjs": "^14.4.0",
     "paper": "^0.12.18",
+    "pdfmake": "^0.2.20",
     "pinia": "^3.0.2",
     "pinia-plugin-persistedstate": "^4.2.0",
     "pixi-filters": "^6.1.2",

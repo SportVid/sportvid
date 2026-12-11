@@ -452,8 +452,10 @@
       "display_mode": {
         "title": "Display mode",
         "heatmap": "Heatmap",
-        "movement": "Movement"
-      }
+        "movement": "Movement",
+        "average": "Avg. position"
+      },
+      "show_spread": "Show spread"
     },
     "events": {
       "no_events": "No events in the selected time range.",
@@ -884,6 +886,52 @@
           "team_name": "Team name"
         },
         "file_name": "kpi_aggregated_data"
+      },
+      "pdf_report": {
+        "export_name": "PDF report",
+        "file_name": "report",
+        "include_team_summary": "Team summary",
+        "include_top_lists": "Top lists",
+        "include_player_tables": "Player tables",
+        "title": "Analysis report",
+        "no_data": "There are no metrics for the selected teams and time range.",
+        "info": {
+          "time_range": "Time range",
+          "play_area": "Pitch area",
+          "play_area_limited": "limited to the pitch filter's play area",
+          "play_area_full": "whole pitch",
+          "created": "Created on {date}"
+        },
+        "sections": {
+          "team_summary": "Team summary",
+          "top_lists": "Top {n}",
+          "player_tables": "KPIs per player",
+          "average_positions": "Average positions",
+          "heatmaps": "Heatmaps",
+          "movement": "Movement"
+        },
+        "summary": {
+          "kpi": "Metric",
+          "total_or_max": "Total / max",
+          "average": "Avg. per player",
+          "player_count": "Players"
+        },
+        "player": {
+          "number": "No.",
+          "name": "Name",
+          "player": "Player"
+        },
+        "kpi": {
+          "distance": "Distance [m]",
+          "velocity_max": "V",
+          "equivalent_distance": "Equiv. distance [m]",
+          "metabolic_work": "Met. work [J/kg]",
+          "centroid_distance_max": "Centroid dist."
+        },
+        "include_average_positions": "Average positions",
+        "include_heatmaps": "Heatmap per team",
+        "average_hint": "Paler dots: less time on the pitch.",
+        "include_movement": "Movement per team"
       },
       "json": {
         "export_name": "JSON"

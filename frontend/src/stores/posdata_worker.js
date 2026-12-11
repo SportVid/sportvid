@@ -192,6 +192,29 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
   }
 
   /**
+   * Mean position, spread and time share per player in the Web Worker (side switches between game
+   * sections normalised to the first section). Returns [{ player_id, team_id, x, y, cov_xx, cov_yy,
+   * cov_xy, share }], x/y relative to the area given by cropPct.
+   */
+  async function calcAveragePositions(posData, playerIds, startFrame, endFrame, cropPct, playArea = null) {
+    isCalculating.value = true;
+    try {
+      const subset = extractRange(posData, startFrame, endFrame);
+      return await sendToWorker({
+        type: "CALC_AVERAGE_POSITIONS",
+        posData: subset,
+        playerIds: Array.from(playerIds),
+        startFrame,
+        endFrame,
+        cropPct,
+        playArea,
+      });
+    } finally {
+      isCalculating.value = false;
+    }
+  }
+
+  /**
    * Export positions CSV in the Web Worker. Returns CSV string.
    */
   async function exportPositionsCSV(posData, metaData, attrDefs, selectedTeam) {
@@ -290,6 +313,7 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
     calcRunningDistances,
     calcHeatmapPoints,
     calcKpiAggregation,
+    calcAveragePositions,
     exportPositionsCSV,
     exportRunningDistanceCSV,
   };
