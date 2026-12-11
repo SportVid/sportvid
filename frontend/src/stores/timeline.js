@@ -1,11 +1,12 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_annotation";
 import { useTimelineSegmentStore } from "@/stores/timeline_segment";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
+import { useErrorStore } from "@/stores/error";
 
 export const useTimelineStore = defineStore("timeline", () => {
   const timelines = ref({});
@@ -173,9 +174,9 @@ export const useTimelineStore = defineStore("timeline", () => {
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/timeline/list_all`, { params });
-      if (res.data.status === "ok") {
-        updateStore(res.data.entries);
-      }
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list all timelines:", error);
     } finally {
       isLoading.value = false;
     }
@@ -202,42 +203,42 @@ export const useTimelineStore = defineStore("timeline", () => {
     }
     try {
       const res = await axios.get(`${config.API_LOCATION}/timeline/list`, { params });
-      if (res.data.status === "ok") {
-        const pluginRunResultStore = usePluginRunResultStore();
+      const pluginRunResultStore = usePluginRunResultStore();
 
-        // The analysis view lists results without their data (stores/video.js). Timelines drawn
-        // from a result need it, so load it per run before the timelines reach the store.
-        const runsWithoutData = new Set();
-        res.data.entries.forEach((timeline) => {
-          if (timeline.type == "PLUGIN_RESULT" && "plugin_run_result_id" in timeline) {
-            const result = pluginRunResultStore.get(timeline.plugin_run_result_id);
-            if (result && result.data === undefined) {
-              runsWithoutData.add(result.plugin_run_id);
-            }
+      // The analysis view lists results without their data (stores/video.js). Timelines drawn
+      // from a result need it, so load it per run before the timelines reach the store.
+      const runsWithoutData = new Set();
+      res.data.entries.forEach((timeline) => {
+        if (timeline.type == "PLUGIN_RESULT" && "plugin_run_result_id" in timeline) {
+          const result = pluginRunResultStore.get(timeline.plugin_run_result_id);
+          if (result && result.data === undefined) {
+            runsWithoutData.add(result.plugin_run_id);
           }
-        });
-        await Promise.all(
-          [...runsWithoutData].map((pluginRunId) =>
-            pluginRunResultStore
-              .forPluginRunWithData(pluginRunId, params.video_id)
-              .catch((e) => console.error("Failed to load timeline result data", e))
-          )
-        );
+        }
+      });
+      await Promise.all(
+        [...runsWithoutData].map((pluginRunId) =>
+          pluginRunResultStore
+            .forPluginRunWithData(pluginRunId, params.video_id)
+            .catch((e) => console.error("Failed to load timeline result data", e))
+        )
+      );
 
-        res.data.entries.forEach((timeline) => {
-          if (
-            !("plugin" in timeline) &&
-            timeline.type == "PLUGIN_RESULT" &&
-            "plugin_run_result_id" in timeline
-          ) {
-            const result = pluginRunResultStore.get(timeline.plugin_run_result_id);
-            if (result) {
-              timeline.plugin = { data: result.data, type: result.type };
-            }
+      res.data.entries.forEach((timeline) => {
+        if (
+          !("plugin" in timeline) &&
+          timeline.type == "PLUGIN_RESULT" &&
+          "plugin_run_result_id" in timeline
+        ) {
+          const result = pluginRunResultStore.get(timeline.plugin_run_result_id);
+          if (result) {
+            timeline.plugin = { data: result.data, type: result.type };
           }
-        });
-        updateStore(res.data.entries);
-      }
+        }
+      });
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list timelines:", error);
     } finally {
       isLoading.value = false;
     }
@@ -257,19 +258,19 @@ export const useTimelineStore = defineStore("timeline", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/timeline/duplicate`, params);
-      if (res.data.status === "ok") {
-        const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
-        timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
+      const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
+      timelineSegmentAnnotationStore.addToStore(res.data.timeline_segment_annotation_added);
 
-        const timelineSegmentStore = useTimelineSegmentStore();
-        timelineSegmentStore.addToStore(res.data.timeline_segment_added);
+      const timelineSegmentStore = useTimelineSegmentStore();
+      timelineSegmentStore.addToStore(res.data.timeline_segment_added);
 
-        addToStore(res.data.timeline_added);
+      addToStore(res.data.timeline_added);
 
-        notifyChanges({
-          timelineIds: [res.data.timeline_added.map((e) => e.id)],
-        });
-      }
+      notifyChanges({
+        timelineIds: [res.data.timeline_added.map((e) => e.id)],
+      });
+    } catch (error) {
+      console.error("Failed to duplicate the timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -297,12 +298,12 @@ export const useTimelineStore = defineStore("timeline", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/timeline/create`, params);
-      if (res.data.status === "ok") {
-        addToStore(res.data.timeline_added);
+      addToStore(res.data.timeline_added);
 
-        const timelineSegmentStore = useTimelineSegmentStore();
-        timelineSegmentStore.addToStore(res.data.timeline_segment_added);
-      }
+      const timelineSegmentStore = useTimelineSegmentStore();
+      timelineSegmentStore.addToStore(res.data.timeline_segment_added);
+    } catch (error) {
+      console.error("Failed to create the timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -326,6 +327,9 @@ export const useTimelineStore = defineStore("timeline", () => {
       await axios.post(`${config.API_LOCATION}/timeline/import/eaf`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
+    } catch (error) {
+      console.error("Failed to import EAF timelines:", error);
+      useErrorStore().setError("timeline_import", errorBody(error).type);
     } finally {
       isLoading.value = false;
     }
@@ -349,10 +353,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     timelineSegmentStore.deleteTimeline(timeline_id);
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/delete`, params);
-      if (res.data.status === "ok") {
-        // commit("delete", timeline_id);
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/delete`, params);
+    } catch (error) {
+      console.error("Failed to delete the timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -374,10 +377,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     timelines.value = newTimelines;
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/rename`, params);
-      if (res.data.status === "ok") {
-        // commit("rename", { timelineId, name });
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/rename`, params);
+    } catch (error) {
+      console.error("Failed to rename the timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -410,10 +412,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     timelineListChanged.value.push([Date.now(), timelineId]);
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/changevisualization`, params);
-      if (res.data.status === "ok") {
-        // commit("changevisualization", { timelineId, visualization });
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/changevisualization`, params);
+    } catch (error) {
+      console.error("Failed to change the visualization:", error);
     } finally {
       isLoading.value = false;
     }
@@ -439,10 +440,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     timelines.value = newTimelines;
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/setparent`, params);
-      if (res.data.status === "ok") {
-        // commit("setParent", { timelineId, parentId });
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/setparent`, params);
+    } catch (error) {
+      console.error("Failed to set the parent timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -465,10 +465,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     updateVisibleStore();
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/setcollapse`, params);
-      if (res.data.status === "ok") {
-        // commit("setCollapse", { timelineId, collapse });
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/setcollapse`, params);
+    } catch (error) {
+      console.error("Failed to collapse the timeline:", error);
     } finally {
       isLoading.value = false;
     }
@@ -491,10 +490,9 @@ export const useTimelineStore = defineStore("timeline", () => {
     });
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/timeline/setorder`, params);
-      if (res.data.status === "ok") {
-        // commit("setorder", { order });
-      }
+      await axios.post(`${config.API_LOCATION}/timeline/setorder`, params);
+    } catch (error) {
+      console.error("Failed to reorder the timelines:", error);
     } finally {
       isLoading.value = false;
     }

@@ -123,10 +123,10 @@ export const usePlayerStore = defineStore(
       const params = { id: videoId };
       try {
         const res = await axios.get(`${config.API_LOCATION}/video/get`, { params });
-        if (res.data.status === "ok") {
-          video.value = res.data.entry;
-          selectedTimeRange.value.end = videoDuration.value;
-        }
+        video.value = res.data.entry;
+        selectedTimeRange.value.end = videoDuration.value;
+      } catch (error) {
+        console.error("Failed to load the video:", error);
       } finally {
         isLoading.value = false;
       }

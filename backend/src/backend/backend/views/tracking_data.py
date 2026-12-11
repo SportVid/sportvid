@@ -21,9 +21,6 @@ logger = logging.getLogger(__name__)
 class TrackingDataUpload(ApiView):
     json_body = False  # multipart/form data
 
-    legacy_errors = False  # already answered errors with error status codes
-
-    
     def submit_analyse(self, plugins, **kwargs):
         plugin_manager = PluginManager()
         result = {"status": False}
@@ -170,8 +167,6 @@ class TrackingDataUpload(ApiView):
 
 
 class TrackingDataList(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
             video_id = request.GET.get("video_id")
@@ -187,8 +182,6 @@ class TrackingDataList(ApiView):
 
 
 class TrackingDataGet(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
 
@@ -210,8 +203,6 @@ class TrackingDataGet(ApiView):
 
 
 class TrackingDataRename(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data
@@ -245,8 +236,6 @@ class TrackingDataRename(ApiView):
 
 
 class TrackingDataDelete(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data

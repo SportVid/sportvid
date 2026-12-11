@@ -8,7 +8,7 @@ import { usePositionDataStore } from "@/stores/position_data";
 // ModalStatus.vue (the app-bar status overview) so other places -- e.g. PositionDataMenu's
 // disabled-Select tooltip -- can explain to the user exactly what's still missing instead of
 // just showing a bare disabled button.
-const TRACKER_TYPES = ["bytetrack", "object_tracker"];
+const TRACKER_TYPES = ["object_tracker"];
 const DLT_TYPES = ["calibration_static_dlt", "calibration_lens_solve"];
 const UPLOAD_TYPES = ["posdata_convert"];
 const KPI_TYPES = ["kpi_computation"];
@@ -50,8 +50,8 @@ export function usePositionDataStatus() {
   };
 
   // An object_tracker run without a tracker attached only detects the ball (result name
-  // "bboxes_ball", see backend tasks/object_tracker.py); legacy bytetrack runs and
-  // object_tracker runs with a tracker attached (result name "bboxes") track players. Same
+  // "bboxes_ball", see backend tasks/object_tracker.py); object_tracker runs with a tracker
+  // attached (result name "bboxes") track players. Same
   // check as Parameters.vue / ModalPositionDataSelect.vue's isBallTrackerRun.
   const isBallTrackerRun = (pluginRunId) =>
     pluginRunResultStore.forPluginRun(pluginRunId).some((r) => r.name === "bboxes_ball");

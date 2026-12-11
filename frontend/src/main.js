@@ -25,13 +25,16 @@ async function bootstrap() {
 
   app.use(vuetify);
   app.use(pinia);
-  app.use(router);
   app.use(i18n);
   app.use(auth);
 
   const userStore = useUserStore(pinia);
   await userStore.getCSRFToken();
   await userStore.getUserData();
+
+  // Installing the router starts the first navigation, so it comes after the user is loaded:
+  // otherwise the guard sees loggedIn=false and sends a direct /admin visit to the video list.
+  app.use(router);
 
   app.mount("#app");
 }

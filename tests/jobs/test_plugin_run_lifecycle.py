@@ -143,6 +143,40 @@ def test_gives_up_when_the_dependency_never_finishes(video, register_plugin, mon
     assert run.failure_reason["details"] == {"plugin_run_id": tracker.id.hex, "plugin": "object_tracker"}
 
 
+def test_waits_for_an_unfinished_calibration_run(video, register_plugin):
+    """A run with a calibration_id waits while a calibration run over that asset is unfinished: it would read the
+    asset's homography before the calibration has written it (pitch_filter submitted together with the calibration)."""
+    called = []
+    register_plugin("fake", lambda self, **kwargs: called.append(1) or {})
+    calibration_id = "6f1c3c1e-0000-4000-8000-000000000001"
+    make_run(video, type="calibration_static_dlt", status=PluginRun.STATUS_RUNNING,
+             parameters={"calibration_id": calibration_id})
+    run = make_run(video, type="fake")
+
+    with pytest.raises(Retry):
+        run_plugin(run_payload(run, parameters={"calibration_id": calibration_id}))
+
+    assert called == []
+
+
+def test_ignores_finished_and_other_calibration_runs(video, register_plugin):
+    """Finished or failed calibration runs, and runs over another asset, are no reason to wait; neither is a
+    calibration run for another calibration run."""
+    register_plugin("fake", lambda self, **kwargs: {})
+    calibration_id = "6f1c3c1e-0000-4000-8000-000000000001"
+    make_run(video, type="calibration_static_dlt", status=PluginRun.STATUS_DONE,
+             parameters={"calibration_id": calibration_id})
+    make_run(video, type="calibration_lens_solve", status=PluginRun.STATUS_ERROR,
+             parameters={"calibration_id": calibration_id})
+    make_run(video, type="calibration_static_dlt", status=PluginRun.STATUS_RUNNING,
+             parameters={"calibration_id": "6f1c3c1e-0000-4000-8000-000000000002"})
+    run = make_run(video, type="fake")
+    run_plugin(run_payload(run, parameters={"calibration_id": calibration_id}))
+
+    run.refresh_from_db()
+    assert run.status == PluginRun.STATUS_DONE
+
+
 # waiting for the video's HLS conversion
 
 @pytest.fixture

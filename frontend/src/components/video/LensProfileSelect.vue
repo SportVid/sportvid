@@ -1,8 +1,28 @@
 <template>
   <div data-tour="lens-profile-select">
-    <div class="text-caption text-grey text-uppercase mb-2">
-      {{ $t("lens_profile.heading") }}
+    <div class="d-flex align-center ga-2 mb-2">
+      <span class="text-caption text-grey text-uppercase">{{ $t("lens_profile.heading") }}</span>
+      <!-- Set after the upload by camera_motion_classification; null until that run is done. Neutral on
+           purpose: the motion is a fact about the video, not good or bad -- what it means for the
+           calibration is the notice below. -->
+      <v-chip v-if="video" size="x-small" variant="tonal" prepend-icon="mdi-video-outline">
+        {{ $t(`lens_profile.camera_motion.${cameraMotion ?? "pending"}`) }}
+      </v-chip>
     </div>
+
+    <!-- Without a profile the lens is solved from the video, which the solver only does for a
+         static camera; otherwise it falls back to a fit without lens correction (lens_notice). -->
+    <v-alert
+      v-if="videoReady && !selection.lensProfileId && cameraMotion !== 'static'"
+      type="warning"
+      density="compact"
+      variant="tonal"
+      border="start"
+      class="mb-3"
+      style="font-size: 0.8rem"
+    >
+      {{ $t("lens_profile.camera_motion.no_lens_solve") }}
+    </v-alert>
 
     <!-- The profile is stored on the video, and which profiles fit it (plus which recording modes
          they have) follows from its resolution -- known once the upload has been converted, see
@@ -154,6 +174,7 @@ const emit = defineEmits(["update:modelValue"]);
 
 const videoId = computed(() => props.video?.id ?? null);
 const videoReady = computed(() => !!(props.video?.width && props.video?.height));
+const cameraMotion = computed(() => props.video?.camera_motion ?? null);
 
 // What is browsed (brand/model/aspect-ratio switch) and what is picked. Both are only ever
 // written by the handlers below -- every change the user makes goes through exactly one of them,

@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePositionDataStore } from "@/stores/position_data";
 import { usePluginRunStore } from "@/stores/plugin_run";
@@ -6,6 +6,13 @@ import { useUserStore } from "@/stores/user";
 import { usePlayerStore } from "@/stores/player";
 import { useLensProfileStore } from "@/stores/lens_profile";
 import { useVideoStore } from "@/stores/video";
+import {
+  MIN_PLAY_AREA_POINTS,
+  PLAY_AREA_CUSTOM,
+  defaultPlayArea,
+  isPlayAreaValid,
+  playAreaParameters,
+} from "@/plugins/play_area";
 
 // `simpleHidden`: hidden in simple mode, still submitted with its value (unlike `hidden`) (docs/components/frontend/plugin-forms.md, Experience modes).
 function hideInSimpleMode(parameters, names) {
@@ -454,7 +461,7 @@ export function objectTrackerParams() {
       step: 1,
       name: "fps",
       text: t("modal.plugin.fps"),
-      dataTour: "bytetrack-fps",
+      dataTour: "object-tracker-fps",
     },
   ]);
 
@@ -653,6 +660,7 @@ export function teamClusteringParams() {
       text: t("modal.plugin.team_clustering.object_tracker_id"),
       hint: t("modal.plugin.team_clustering.object_tracker_id_hint"),
       no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      includePitchFilterRuns: true,
     },
     {
       field: "select_options",
@@ -708,38 +716,38 @@ export function teamClusteringParams() {
       field: "slider",
       min: 12,
       max: 500,
-      value: 12,
+      value: 40,
       step: 4,
       name: "min_pixels",
       text: t("modal.plugin.team_clustering.min_pixels"),
     },
     {
       field: "checkbox",
-      value: false,
+      value: true,
       name: "use_illumination_norm",
       text: t("modal.plugin.team_clustering.use_illumination_norm"),
     },
     {
       field: "checkbox",
-      value: false,
+      value: true,
       name: "use_central_band",
       text: t("modal.plugin.team_clustering.use_central_band"),
     },
     {
       field: "checkbox",
-      value: false,
+      value: true,
       name: "use_torso_crop",
       text: t("modal.plugin.team_clustering.use_torso_crop"),
     },
     {
       field: "checkbox",
-      value: false,
+      value: true,
       name: "use_green_mask",
       text: t("modal.plugin.team_clustering.use_green_mask"),
     },
     {
       field: "checkbox",
-      value: false,
+      value: true,
       name: "use_gray_mask",
       text: t("modal.plugin.team_clustering.use_gray_mask"),
     },
@@ -840,7 +848,7 @@ export function teamClusteringParams() {
       field: "slider",
       min: 6,
       max: 200,
-      value: 12,
+      value: 8,
       step: 1,
       name: "min_crop_w",
       text: t("modal.plugin.team_clustering.min_crop_w"),
@@ -850,7 +858,7 @@ export function teamClusteringParams() {
       field: "slider",
       min: 12,
       max: 400,
-      value: 24,
+      value: 16,
       step: 1,
       name: "min_crop_h",
       text: t("modal.plugin.team_clustering.min_crop_h"),
@@ -965,6 +973,7 @@ export function osnetReidParams() {
       text: t("modal.plugin.osnet_reid.object_tracker_id"),
       hint: t("modal.plugin.osnet_reid.object_tracker_id_hint"),
       no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      includePitchFilterRuns: true,
     },
     {
       field: "select_options",
@@ -1308,7 +1317,7 @@ export function kpiComputationParams() {
       text: t("modal.plugin.kpi_computation.object_tracker_run_id"),
       hint: t("modal.plugin.kpi_computation.object_tracker_run_id_hint"),
       hidden: true,
-      dataTour: "kpi-bytetrack-run",
+      dataTour: "kpi-object-tracker-run",
     },
     {
       field: "select_calibration",
@@ -1400,14 +1409,14 @@ export function kpiComputationParams() {
     () => parameters.value.find((p) => p.name === "format")?.value,
     (fmt) => {
       const trackingParam = parameters.value.find((p) => p.name === "tracking_data_id");
-      const bytetrackParam = parameters.value.find((p) => p.name === "object_tracker_run_id");
+      const objectTrackerRunParam = parameters.value.find((p) => p.name === "object_tracker_run_id");
       const calibrationParam = parameters.value.find((p) => p.name === "calibration_id");
       if (trackingParam) {
         trackingParam.hidden = fmt === "sportvid";
         trackingParam.format_filter = fmt !== "sportvid" ? fmt : null;
         trackingParam.value = "";
       }
-      if (bytetrackParam) bytetrackParam.hidden = fmt !== "sportvid";
+      if (objectTrackerRunParam) objectTrackerRunParam.hidden = fmt !== "sportvid";
       if (calibrationParam) calibrationParam.hidden = fmt !== "sportvid";
     },
     { immediate: true }
@@ -1416,11 +1425,147 @@ export function kpiComputationParams() {
   return { parameters, optionalParameters };
 }
 
+// pitch_filter form (backend serializers/pitch_filter.py): the play area editor's value is turned into
+// pitch_limiter / pitch_limiter_space on submit (`expand`), nothing for the whole pitch.
+export function pitchFilterParams() {
+  const { t } = useI18n();
+
+  const parameters = ref([
+    {
+      field: "select_object_tracker_run",
+      name: "object_tracker_id",
+      value: "",
+      text: t("modal.plugin.pitch_filter.object_tracker_id"),
+      hint: t("modal.plugin.pitch_filter.object_tracker_id_hint"),
+      no_data_text: "modal.plugin.team_clustering.object_tracker_run_none",
+      required: true,
+    },
+    {
+      field: "select_calibration",
+      name: "calibration_id",
+      value: "",
+      text: t("modal.plugin.pitch_filter.calibration_id"),
+      hint: t("modal.plugin.pitch_filter.calibration_id_hint"),
+      required: true,
+    },
+    {
+      field: "play_area",
+      name: "play_area",
+      value: defaultPlayArea(),
+      calibrationParam: "calibration_id",
+      text: t("modal.plugin.pitch_filter.play_area"),
+      validate: isPlayAreaValid,
+      expand: playAreaParameters,
+    },
+  ]);
+
+  const optionalParameters = ref([
+    {
+      field: "slider",
+      name: "margin_m",
+      value: 3.0,
+      min: 0,
+      max: 20,
+      step: 0.5,
+      text: t("modal.plugin.pitch_filter.margin_m"),
+      hint: t("modal.plugin.pitch_filter.margin_m_hint"),
+    },
+    {
+      field: "slider",
+      name: "min_outside_fraction",
+      value: 0.5,
+      min: 0.05,
+      max: 1.0,
+      step: 0.05,
+      text: t("modal.plugin.pitch_filter.min_outside_fraction"),
+      hint: t("modal.plugin.pitch_filter.min_outside_fraction_hint"),
+    },
+    {
+      field: "select_options",
+      name: "action",
+      value: "bystander",
+      items: [
+        { title: t("modal.plugin.pitch_filter.action_bystander"), value: "bystander" },
+        { title: t("modal.plugin.pitch_filter.action_remove"), value: "remove" },
+      ],
+      text: t("modal.plugin.pitch_filter.action"),
+      hint: t("modal.plugin.pitch_filter.action_hint"),
+    },
+  ]);
+
+  return { parameters, optionalParameters };
+}
+
+// Timeline plugins. Their timeline selects offer what all of the dialog's videos have in common, by
+// name: the value is { timeline_ids, video_ids }, which submitPlugin narrows down to each video's own ID.
+export function aggregateScalarParams() {
+  const { t } = useI18n();
+  const parameters = ref([
+    {
+      field: "text_field",
+      name: "timeline",
+      value: t("modal.plugin.aggregation.timeline_name"),
+      text: t("modal.plugin.timeline_name"),
+    },
+    {
+      field: "select_scalar_timelines",
+      name: "timeline_ids",
+      text: t("modal.plugin.scalar_timeline_name"),
+      hint: t("modal.plugin.scalar_timeline_hint"),
+    },
+    {
+      field: "buttongroup",
+      text: t("modal.plugin.aggregation.method"),
+      name: "aggregation",
+      value: 0,
+      buttons: [
+        t("modal.plugin.aggregation.logical_or"),
+        t("modal.plugin.aggregation.logical_and"),
+        t("modal.plugin.aggregation.mean"),
+        t("modal.plugin.aggregation.prod"),
+      ],
+    },
+  ]);
+  return { parameters, optionalParameters: ref([]) };
+}
+
+export function invertScalarParams() {
+  const { t } = useI18n();
+  const parameters = ref([
+    {
+      field: "text_field",
+      name: "timeline",
+      value: t("modal.plugin.invert.timeline_name"),
+      text: t("modal.plugin.timeline_name"),
+    },
+    {
+      field: "select_scalar_timeline",
+      name: "scalar_timeline_id",
+      text: t("modal.plugin.scalar_timeline_name"),
+      hint: t("modal.plugin.scalar_timeline_hint"),
+    },
+  ]);
+  return { parameters, optionalParameters: ref([]) };
+}
+
+// A timeline select's value for one video: the grouped { timeline_ids, video_ids } of the selects above
+// becomes that video's timeline ID (a list of them for timeline_ids).
+function timelineValueForVideo(name, value, videoId) {
+  const pick = (group) => group?.timeline_ids?.[group.video_ids.indexOf(videoId)];
+  if (name === "scalar_timeline_id" && value?.video_ids) return pick(value);
+  if (name === "timeline_ids" && Array.isArray(value) && value.some((v) => v?.video_ids)) {
+    return value.map(pick);
+  }
+  return value;
+}
+
 export function submitPlugin(plugin, parameters, videoId) {
   const pluginRunStore = usePluginRunStore();
   // `uiOnly` fields drive the dialog rather than the plugin and never go into the payload (the
   // lens profile block, explanatory notes) -- they carry no parameter at all.
   parameters = parameters.filter((p) => !p.uiOnly);
+  // `expand`: a field that stands for several serializer parameters (or none), e.g. the pitch filter's play area.
+  parameters = parameters.flatMap((p) => (p.expand && !p.hidden ? p.expand(p.value) : [p]));
 
   if (plugin === "object_tracker") {
     const targetIndex = parameters.findIndex((p) => p.name === "tracking_target");
@@ -1449,11 +1594,123 @@ export function submitPlugin(plugin, parameters, videoId) {
   }
 
   const mappedParameters = ungrouped.map((p) =>
-    "file" in p ? { name: p.name, file: p.file } : { name: p.name, value: p.value }
+    "file" in p
+      ? { name: p.name, file: p.file }
+      : { name: p.name, value: timelineValueForVideo(p.name, p.value, videoId) }
   );
   for (const [name, value] of Object.entries(grouped)) {
     mappedParameters.push({ name, value });
   }
 
   return pluginRunStore.submit({ plugin, parameters: mappedParameters, videoId });
+}
+
+// Every plugin type the user gets to see, by backend type -- the one place a new plugin is registered in the
+// frontend (docs/guidelines/plugin-frontend.md):
+// - `texts`: its modal.plugin.<texts>.{plugin_name, plugin_description}; the name is also what the status
+//   list and the app bar show for its runs (pluginNameKey).
+// - `factory`: its form (ModalPluginRun). Types with one can be started again from the status list.
+// - `icon`: shown in the batch dialog.
+// - `batch`: offered in the batch dialog (ModalPlugin, several videos of the gallery at once). Only plugins
+//   whose form picks nothing of one particular video (a tracker run, a calibration asset, position data):
+//   those selects read the video open in the analysis view, which the gallery doesn't have.
+// - `restart: false`: has a form, but can't be pre-filled from a run (the timeline selects hold
+//   { timeline_ids, video_ids }, a run only the ID).
+// Which of them can run right now is the backend's answer (plugin/available).
+export const PLUGINS = {
+  object_tracker: {
+    texts: "object_tracker",
+    factory: objectTrackerParams,
+    icon: "mdi-radar",
+    batch: true,
+  },
+  // Both are "the" camera calibration to the user (which one runs follows from the lens profile);
+  // ModalStatus names the method that was actually used.
+  calibration_static_dlt: { texts: "calibration", factory: calibrationParams, icon: "mdi-camera-enhance" },
+  calibration_lens_solve: { texts: "calibration", factory: calibrationParams, icon: "mdi-camera-iris" },
+  pitch_filter: { texts: "pitch_filter", factory: pitchFilterParams, icon: "mdi-vector-polygon" },
+  team_clustering: { texts: "team_clustering", factory: teamClusteringParams, icon: "mdi-account-group" },
+  osnet_reid: { texts: "osnet_reid", factory: osnetReidParams, icon: "mdi-account-search" },
+  kpi_computation: { texts: "kpi_computation", factory: kpiComputationParams, icon: "mdi-chart-line" },
+  aggregate_scalar: {
+    texts: "aggregation",
+    factory: aggregateScalarParams,
+    icon: "mdi-sigma",
+    batch: true,
+    restart: false,
+  },
+  invert_scalar: {
+    texts: "invert",
+    factory: invertScalarParams,
+    icon: "mdi-numeric-negative-1",
+    batch: true,
+    restart: false,
+  },
+  // started by an upload, no form
+  posdata_convert: { texts: "posdata_convert" },
+  thumbnail: { texts: "thumbnail" },
+};
+
+// The forms a run can be started again with from the status list (ModalStatus' restart), by run type.
+export const PLUGIN_FORMS = Object.fromEntries(
+  Object.entries(PLUGINS).filter(([, p]) => p.factory && p.restart !== false)
+);
+
+// The plugins of the batch dialog, as [type, entry].
+export const BATCH_PLUGINS = Object.entries(PLUGINS).filter(([, p]) => p.batch);
+
+// The locale key of a plugin type's display name, or null for a type that isn't registered.
+export const pluginNameKey = (type) =>
+  PLUGINS[type] ? `modal.plugin.${PLUGINS[type].texts}.plugin_name` : null;
+
+// The form value a field had in a submission (the inverse of submitPlugin), undefined if it wasn't in it.
+function submittedValue(values, p) {
+  if (p.field === "play_area") {
+    const points = values.pitch_limiter;
+    if (!Array.isArray(points) || points.length < MIN_PLAY_AREA_POINTS) return defaultPlayArea();
+    const space = values.pitch_limiter_space || "pitch";
+    return {
+      preset: PLAY_AREA_CUSTOM,
+      points: points.map((pt) => ({ x: pt.x ?? pt[0], y: pt.y ?? pt[1], space })),
+      pitchPoints: [],
+    };
+  }
+  if (p.group) {
+    const group = values[p.group];
+    if (!group || typeof group !== "object") return undefined;
+    return p.subgroup ? group[p.subgroup]?.[p.subname ?? p.name] : group[p.name];
+  }
+  return values[p.name];
+}
+
+// object_tracker sends no tracking_target, only the detector's classes for it (see submitPlugin).
+function submittedTrackingTarget(values) {
+  const detector = values.detector;
+  if (!detector) return undefined;
+  if (!PLAYER_TARGET_DETECTORS.includes(detector)) return "ball";
+  const ballClasses = OBJECT_TRACKER_CLASSES_BY_TARGET.ball[detector];
+  const classes = values.detector_params?.classes;
+  return ballClasses && JSON.stringify(classes) === JSON.stringify(ballClasses) ? "ball" : "player";
+}
+
+// Fills a form (the lists a params factory returned) with the parameters a run was submitted with, for starting
+// it again. Twice: the factories' watchers reset dependent fields when e.g. the detector or the KPI format
+// changes, so the second pass, after they have run, puts the run's own values back. Uploaded files and
+// `uiOnly` fields (the lens profile, a property of the video) are not restored.
+export async function applySubmittedParameters({ parameters, optionalParameters }, values, plugin) {
+  if (!values) return;
+  const fill = () => {
+    for (const p of [...parameters.value, ...(optionalParameters?.value ?? [])]) {
+      if (p.uiOnly || "file" in p) continue;
+      const value =
+        plugin === "object_tracker" && p.name === "tracking_target"
+          ? submittedTrackingTarget(values)
+          : submittedValue(values, p);
+      if (value !== undefined && value !== null) p.value = value;
+    }
+  };
+  fill();
+  await nextTick();
+  await nextTick();
+  fill();
 }

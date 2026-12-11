@@ -66,9 +66,9 @@ export const usePluginRunResultStore = defineStore("pluginRunResult", () => {
     const promise = (async () => {
       try {
         const res = await axios.get(`${config.API_LOCATION}/plugin/run/result/list`, { params });
-        if (res.data.status === "ok") {
-          updateAll(res.data.entries);
-        }
+        updateAll(res.data.entries);
+      } catch (error) {
+        console.error("Failed to list plugin results:", error);
       } finally {
         pendingFetches.delete(key);
         if (pendingFetches.size === 0) {

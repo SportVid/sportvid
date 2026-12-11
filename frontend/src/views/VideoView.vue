@@ -410,15 +410,6 @@
 
           <v-card-text>
             <p v-html="$t('welcome.text')" class="mb-4"></p>
-            <h2 class="text-h5 mb-2">{{ $t("welcome.demo_title") }}</h2>
-            <p>
-              <video class="welcome-video" controls>
-                <source
-                  src="https://tib.eu/cloud/s/sMmqWqWYict3Zpb/download/TIB-AV-A_Einfuehrung_2.mp4"
-                  type="video/mp4"
-                />
-              </video>
-            </p>
             <h2 class="text-h5 mb-1 mt-4">{{ $t("welcome.login_title") }}</h2>
             <p v-html="$t('welcome.login_text')" />
             <h2 class="text-h5 mb-1 mt-4">{{ $t("welcome.format_title") }}</h2>
@@ -707,7 +698,7 @@ const toggleRowExpand = (videoId) => {
 };
 
 // Per-card position-data / metrics status for any video id (manual uploads via video.has_tracking_data).
-const POSDATA_TRACKER_TYPES = ["bytetrack", "object_tracker"];
+const POSDATA_TRACKER_TYPES = ["object_tracker"];
 const POSDATA_DLT_TYPES = ["calibration_static_dlt", "calibration_lens_solve"];
 const POSDATA_UPLOAD_TYPES = ["posdata_convert"];
 const METRICS_TYPES = ["kpi_computation"];
@@ -912,15 +903,6 @@ watch(
 
 .video-gallery > * {
   margin: 8px;
-}
-
-.welcome-video {
-  margin-left: auto;
-  margin-right: auto;
-  display: block;
-  border-style: outset;
-  border-color: black;
-  max-width: 800px;
 }
 
 .processing-card {

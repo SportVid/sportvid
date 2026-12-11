@@ -1,5 +1,5 @@
 import { ref, reactive, computed } from "vue";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 import { defineStore } from "pinia";
 import { usePlayerStore } from "@/stores/player";
@@ -9,7 +9,6 @@ import { useAnnotationCategoryStore } from "@/stores/annotation_category";
 import { useTimelineStore } from "@/stores/timeline";
 import { useTimelineSegmentStore } from "@/stores/timeline_segment";
 import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_annotation";
-import { useClusterTimelineItemStore } from "@/stores/cluster_timeline_item";
 
 // Automatic runs the user can't start (thumbnail, camera_motion_classification): hidden from status lists, pickers and badges.
 export const INTERNAL_PLUGIN_TYPES = ["thumbnail", "camera_motion_classification"];
@@ -123,12 +122,15 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       const res = await axios.post(`${config.API_LOCATION}/plugin/run/new`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      if (res.data.status === "ok" && res.data.entry) {
+      if (res.data.entry) {
         // Show the run in the status list/badge right away, without waiting for the
         // live event -- and even if the event stream happens to be down.
         updateAll([res.data.entry]);
       }
       return res.data;
+    } catch (error) {
+      console.error("Failed to start the plugin run:", error);
+      return errorBody(error);
     } finally {
       state.isLoading = false;
     }
@@ -139,7 +141,7 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
   const fetchAvailable = async () => {
     try {
       const res = await axios.get(`${config.API_LOCATION}/plugin/available`);
-      return res.data.status === "ok" ? res.data.plugins : null;
+      return res.data.plugins;
     } catch (error) {
       console.error("Failed to fetch available plugins:", error);
       return null;
@@ -154,9 +156,9 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       const res = await axios.get(`${config.API_LOCATION}/plugin/run/list`, {
         params: { add_results: addResults },
       });
-      if (res.data.status === "ok") {
-        updateAll(res.data.entries);
-      }
+      updateAll(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list plugin runs:", error);
     } finally {
       state.isLoading = false;
     }
@@ -171,10 +173,9 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     const timelineStore = useTimelineStore();
     const timelineSegmentStore = useTimelineSegmentStore();
     const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
-    const clusterTimelineItemStore = useClusterTimelineItemStore();
 
     await Promise.all([
-      // with data: the finished run's results are drawn right away (thumbnails, scalar timelines)
+      // with data: the finished run's results are drawn right away (scalar timelines)
       pluginRunResultStore.fetchForVideo({ pluginRunId, addResults: true }),
       annotationCategoryStore.clearStore(),
       annotationStore.clearStore(),
@@ -182,7 +183,6 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       annotationStore.fetchForVideo({ videoId }),
       timelineSegmentStore.fetchForVideo({ videoId }),
       timelineSegmentAnnotationStore.fetchForVideo({ videoId }),
-      clusterTimelineItemStore.fetchAll(videoId),
     ]);
     timelineStore.fetchForVideo({ videoId });
   };
@@ -221,26 +221,26 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       const res = await axios.get(`${config.API_LOCATION}/plugin/run/list`, {
         params: { video_id: video_id },
       });
-      if (res.data.status === "ok") {
-        updateAll(res.data.entries);
+      updateAll(res.data.entries);
 
-        const newPluginRunStatus = (videoId ? forVideo(videoId) : all.value).map((e) => ({
-          id: e.id,
-          status: e.status,
-        }));
+      const newPluginRunStatus = (videoId ? forVideo(videoId) : all.value).map((e) => ({
+        id: e.id,
+        status: e.status,
+      }));
 
-        const newDone = newPluginRunStatus
-          .filter(
-            (e) =>
-              e.status === "DONE" &&
-              currentPluginRunStatus.find((t) => t.id === e.id)?.status !== "DONE"
-          )
-          .map((e) => e.id);
+      const newDone = newPluginRunStatus
+        .filter(
+          (e) =>
+            e.status === "DONE" &&
+            currentPluginRunStatus.find((t) => t.id === e.id)?.status !== "DONE"
+        )
+        .map((e) => e.id);
 
-        if (fetchResults) {
-          newDone.forEach((id) => loadResultsForRun({ pluginRunId: id, videoId: video_id }));
-        }
+      if (fetchResults) {
+        newDone.forEach((id) => loadResultsForRun({ pluginRunId: id, videoId: video_id }));
       }
+    } catch (error) {
+      console.error("Failed to list plugin runs:", error);
     } finally {
       state.isLoading = false;
     }
@@ -292,6 +292,8 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     plugin = null,
     videoId = null,
     ids = [],
+    // no "deleted" message (a restart replacing its old run)
+    quiet = false,
   } = {}) => {
     let pluginList = [];
 
@@ -311,17 +313,14 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     }
 
     try {
-      const res = await axios.post(`${config.API_LOCATION}/plugin/run/delete`, {
+      await axios.post(`${config.API_LOCATION}/plugin/run/delete`, {
         plugin_list: pluginList,
       });
-
-      if (res.data && res.data.status === "ok") {
-        deleteItems(pluginList);
-        if (all) {
-          pluginRunDeleteAllSuccess.value = true;
-        } else {
-          pluginRunDeleteSelectedSuccess.value = true;
-        }
+      deleteItems(pluginList);
+      if (all) {
+        pluginRunDeleteAllSuccess.value = true;
+      } else if (!quiet) {
+        pluginRunDeleteSelectedSuccess.value = true;
       }
     } catch (err) {
       console.error("Failed to delete plugin runs:", err);

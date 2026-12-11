@@ -181,6 +181,7 @@ import { useLanguageStore } from "@/stores/languages";
 import { useThemeStore } from "@/stores/theme";
 import ModalStatus from "@/components/app/app-bar/ModalStatus.vue";
 import ModalPlugin from "@/components/app/app-bar/ModalPlugin.vue";
+import { pluginNameKey } from "@/composables/usePluginParams";
 import ModalShortcut from "@/components/app/app-bar/ModalShortcut.vue";
 import ModalExport from "@/components/app/app-bar/ModalExport.vue";
 import UserMenu from "@/components/user/UserMenu.vue";
@@ -229,6 +230,9 @@ const pluginRuns = computed(() => {
         plugin: pluginRun.type,
         failure_reason: pluginRun.failure_reason,
         outcome: pluginRun.outcome,
+        // validated (shown when unfolded) and as submitted (pre-fills a restart)
+        parameters: pluginRun.parameters,
+        request_parameters: pluginRun.request_parameters,
         date: pluginRun.date
           .replace("T", " ")
           .replace("Z", "")
@@ -240,8 +244,11 @@ const pluginRuns = computed(() => {
     });
 });
 const isFinalStatus = (status) => status === "DONE" || status === "ERROR";
+// QUEUED / WAITING / RUNNING -- not UNKNOWN: an interrupted run that wasn't started again isn't running
+// any more and would otherwise stay in the count for good.
+const ACTIVE_STATUS = ["QUEUED", "WAITING", "RUNNING"];
 const numRunningPlugins = computed(() => {
-  return pluginRuns.value.filter((e) => !isFinalStatus(e.status)).length;
+  return pluginRuns.value.filter((e) => ACTIVE_STATUS.includes(e.status)).length;
 });
 
 // Runs that finished (DONE/ERROR) while the status modal was closed. They stay on the
@@ -277,7 +284,9 @@ const MAX_STATUS_BADGES = STATUS_BADGE_OPACITY.length;
 const statusBadges = computed(() => {
   const items = [];
   if (numRunningPlugins.value > 0) {
-    items.push({ key: "running", color: "accent", text: numRunningPlugins.value });
+    // "info" (blue), not the red accent: a number of running plugins is no alarm, and red is what
+    // the failed-run badges use.
+    items.push({ key: "running", color: "info", text: numRunningPlugins.value });
   }
   // Only runs of the current video (and still existing) -- same scope as the modal.
   // Errors go before successes so a failure is never hidden behind a later check mark.
@@ -297,44 +306,12 @@ const statusBadges = computed(() => {
   }
   return { items: items.slice(0, MAX_STATUS_BADGES) };
 });
+
+// Display name of a run's type, from the plugin registry (PLUGINS in usePluginParams.js); unregistered
+// types show their technical name.
 const pluginName = (type) => {
-  const typeMap = {
-    aggregate_scalar: "modal.plugin.aggregation.plugin_name",
-    audio_amp: "modal.plugin.audio_waveform.plugin_name",
-    audio_freq: "modal.plugin.audio_frequency.plugin_name",
-    audio_rms: "modal.plugin.audio_rms.plugin_name",
-    clip: "modal.plugin.clip.plugin_name",
-    x_clip: "modal.plugin.x_clip.plugin_name",
-    clip_ontology: "modal.plugin.clip_ontology.plugin_name",
-    color_analysis: "modal.plugin.color_analysis.plugin_name",
-    color_brightness_analysis: "modal.plugin.color_brightness_analysis.plugin_name",
-    facedetection: "modal.plugin.facedetection.plugin_name",
-    face_clustering: "modal.plugin.face_clustering.plugin_name",
-    deepface_emotion: "modal.plugin.faceemotion.plugin_name",
-    insightface_facesize: "modal.plugin.facesize.plugin_name",
-    insightface_identification: "modal.plugin.face_identification.plugin_name",
-    blip_vqa: "modal.plugin.blip.plugin_name",
-    place_identification: "modal.plugin.place_identification.plugin_name",
-    places_classification: "modal.plugin.places_classification.plugin_name",
-    place_clustering: "modal.plugin.place_clustering.plugin_name",
-    whisper: "modal.plugin.whisper.plugin_name",
-    shotdetection: "modal.plugin.shot_detection.plugin_name",
-    shot_density: "modal.plugin.shot_density.plugin_name",
-    shot_scalar_annotation: "modal.plugin.shot_scalar_annotation.plugin_name",
-    shot_type_classification: "modal.plugin.shot_type_classification.plugin_name",
-    thumbnail: "modal.plugin.thumbnail.plugin_name",
-    bytetrack: "modal.plugin.bytetrack.plugin_name",
-    object_tracker: "modal.plugin.object_tracker.plugin_name",
-    // Both are "the" camera calibration to the user (which one runs follows from the lens profile,
-    // see usePluginParams.js); ModalStatus names the method that was actually used below it.
-    calibration_static_dlt: "modal.plugin.calibration.plugin_name",
-    calibration_lens_solve: "modal.plugin.calibration.plugin_name",
-    posdata_convert: "modal.plugin.posdata_convert.plugin_name",
-    kpi_computation: "modal.plugin.kpi_computation.plugin_name",
-    team_clustering: "modal.plugin.team_clustering.plugin_name",
-    osnet_reid: "modal.plugin.osnet_reid.plugin_name",
-  };
-  return t(typeMap[type] || type);
+  const key = pluginNameKey(type);
+  return key ? t(key) : type;
 };
 
 const showModalShortcut = ref(false);

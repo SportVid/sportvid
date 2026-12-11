@@ -16,6 +16,8 @@ A run can be deleted at any point while its task runs; the missing row is the si
 
 - A run deleted while its task was queued: Celery still starts the already-dispatched task; instead of failing with `DoesNotExist`, the task exits without starting analyser work.
 - `_save_run()`: a plain `save()` of a deleted row inserts it again, so the user's delete would be undone by the task's final status write. It writes the same fields with a queryset `.update()`, which skips `post_save`, so the live event is sent there. `task_id` is left out: the task may have read the run before `PluginManager.run` stored it, and writing back None would leave a later delete nothing to revoke.
+- The tasks' own `plugin_run.save()` calls (progress, `source_plugin_run`, `calibration_asset`): `PluginRun.save()` forces an UPDATE for a stored run, so on a deleted one it raises `DatabaseError` instead of inserting it again; `run_plugin` finds the row gone and logs `plugin_run.deleted_while_running`. Before, the deleted run came back and was then marked ERROR (`internal_error`).
+- `_mark_running()` / `_mark_waiting()` send their live event only when the row was still there, so a run deleted as it starts doesn't reappear in the browser.
 
 ### Waiting for the upload's conversion
 
@@ -24,6 +26,8 @@ The upload's HLS conversion still rewrites the video file, and a plugin reading 
 ### Dependencies between runs
 
 Some plugins take another plugin run's id as input (`object_tracker_id` for `team_clustering` / `osnet_reid`, `object_tracker_run_id` for `kpi_computation`) and need that run's *results*, not just its id; submitting them while it is still `QUEUED` / `RUNNING` crashes. The frontend (`ModalPositionDataCreate.vue`) submits Team Assignment / Re-ID right alongside a freshly started Object Tracker run instead of waiting client-side, so the task reschedules itself with Celery's own retry until the dependency is `DONE` (or gives up if it errors or never finishes).
+
+A run with a `calibration_id` (`pitch_filter`, `kpi_computation`) likewise waits while a calibration run (`calibration_static_dlt` / `calibration_lens_solve`) over that asset is still `QUEUED` / `RUNNING` / `WAITING`, since it reads the homography that run writes; the simple-mode dialog submits the calibration and the pitch filter together. A finished or failed calibration run is no reason to wait: the task then uses whatever calibration the asset has (and `pitch_filter` fails with `calibration_not_computed` if there is none).
 
 This is checked *before* the `in_scheduler` guard on purpose: that flag is a one-shot "already picked up" marker, so setting it first would make the task's own retry cancel itself the moment it fires.
 

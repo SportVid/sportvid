@@ -5,6 +5,7 @@ import { useBboxesStore } from "@/stores/bboxes";
 import { useCalibrationAssetStore } from "@/stores/calibration_asset";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
+import { usePluginRunStore } from "@/stores/plugin_run";
 import { fromPosDataObject } from "../plugins/compact_posdata";
 
 // Index of the plugin run a merged tracklet was loaded from (team_id can't tell once edited); in-memory only.
@@ -17,6 +18,7 @@ export const useTopViewStore = defineStore(
     const calibrationAssetStore = useCalibrationAssetStore();
     const playerStore = usePlayerStore();
     const pluginRunResultStore = usePluginRunResultStore();
+    const pluginRunStore = usePluginRunStore();
 
     const { t } = useI18n();
 
@@ -342,6 +344,8 @@ export const useTopViewStore = defineStore(
     // no role in the merge logic itself.
     const teamClusteringRunId = ref(null);
     const reidRunId = ref(null);
+    // pitch_filter run applied on top (mergePitchFilter); browser-only like the ReID merge, so redone on reload.
+    const pitchFilterRunId = ref(null);
 
     // Foot points projected onto the pitch by the backend (calibration_assets/project: homography + lens), by
     // "x,y" of the video point. Box positions never change client-side (edits and merges only touch ids/teams,
@@ -370,7 +374,7 @@ export const useTopViewStore = defineStore(
     }
 
     // Projects a plain-object bbox dataset (time -> [tracklet, ...]) onto the pitch, matching the tracklet
-    // layout produced by bytetrack/object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
+    // layout produced by object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
     // (beyond its lens's range) are dropped. Null without a calibration.
     async function _projectBboxDataToPitch(bboxData) {
       if (!calibrationAssetStore.calibrationMatrix) return null;
@@ -514,7 +518,7 @@ export const useTopViewStore = defineStore(
 
     async function transformBBoxToPositionDataTopView(
       calibrationAssetId,
-      bytetrackPluginId,
+      objectTrackerPluginId,
       updatedBboxes = null
     ) {
       calibrationAssetStore.loadCalibrationAsset(calibrationAssetId);
@@ -528,7 +532,8 @@ export const useTopViewStore = defineStore(
         // was active before, so it no longer applies here.
         teamClusteringRunId.value = null;
         reidRunId.value = null;
-        await bboxesStore.loadBboxData(bytetrackPluginId);
+        pitchFilterRunId.value = null;
+        await bboxesStore.loadBboxData(objectTrackerPluginId);
       }
 
       if (bboxesStore.bboxDataActive && bboxesStore.bboxDataActive.length > 0) {
@@ -604,17 +609,64 @@ export const useTopViewStore = defineStore(
       // Baked into the tracker run: clear the flag so it is treated as a plain tracker run from now on.
       try {
         const res = await bboxesStore.replaceBboxData(bboxesStore.bboxPluginRunId, bakedBboxes);
-        if (res.status === "ok") {
-          bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
-          teamClusteringRunId.value = null;
-          _recomputeAggregates(_combinedStoredMeta());
-        }
+        bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
+        teamClusteringRunId.value = null;
+        _recomputeAggregates(_combinedStoredMeta());
       } catch (e) {
-        // Persist failed (e.g. offline) -- leave teamClusteringRunId set so the merge is
+        // Persist failed (e.g. offline or a server error) -- leave teamClusteringRunId set so the merge is
         // retried client-side (and baking re-attempted) on the next reload/edit instead of
         // being silently lost.
         console.error("Failed to persist team assignment merge", e);
       }
+    }
+
+    const BYSTANDER_TEAM_ID = 1;
+    const UNTRACKED_ID = 0; // ball and untracked detections, never judged by the pitch filter
+
+    // Applies a pitch_filter run to the player run: the tracks it labelled bystander become bystanders, the ones it
+    // removed are dropped (docs/components/frontend/data-stores.md, Merges). The filter keeps the tracker's track
+    // ids, so this runs after mergeTeamAssignment (a team mapping from the unfiltered run would otherwise give the
+    // off-pitch tracks a team again) and before mergeReid (which replaces the ids). Not baked into the tracker run:
+    // a filter with action "remove" would delete its tracks for good.
+    async function mergePitchFilter(pitchFilterPluginRunId) {
+      if (!pitchFilterPluginRunId) return;
+
+      const results = await pluginRunResultStore.forPluginRunWithData(
+        pitchFilterPluginRunId,
+        playerStore.videoId
+      );
+      const filterResult = results.find((r) => r.data?.bboxes !== undefined);
+      if (!filterResult) return;
+
+      const filterRaw = JSON.parse(filterResult.data.bboxes || "{}");
+      const kept = new Set();
+      const bystanders = new Set();
+      for (const boxes of Object.values(filterRaw)) {
+        for (const b of boxes) {
+          kept.add(b[0]);
+          if (b[1] === BYSTANDER_TEAM_ID) bystanders.add(b[0]);
+        }
+      }
+
+      // Only a "remove" filter drops tracks: missing from its result may also mean renamed in the tracker run
+      // since (a bbox edit), and such a track must not vanish under a "bystander" filter. Unknown run (list not
+      // loaded yet after a reload): treated as "bystander", which drops nothing.
+      const filterRun = pluginRunStore.state.pluginRuns?.[pitchFilterPluginRunId];
+      const removes = filterRun?.parameters?.action === "remove";
+
+      const playerRaw = bboxesStore.bboxDataActive ? JSON.parse(bboxesStore.bboxDataActive) : {};
+      for (const [frameTime, boxes] of Object.entries(playerRaw)) {
+        playerRaw[frameTime] = boxes
+          .filter((b) => !removes || b[0] === UNTRACKED_ID || kept.has(b[0]))
+          .map((b) => {
+            if (b[0] !== UNTRACKED_ID && bystanders.has(b[0])) b[1] = BYSTANDER_TEAM_ID;
+            return b;
+          });
+      }
+      bboxesStore.bboxDataActive = JSON.stringify(playerRaw);
+      pitchFilterRunId.value = pitchFilterPluginRunId;
+
+      await _applyMergedBboxData();
     }
 
     // Applies an osnet_reid result to the player ids, after mergeTeamAssignment (docs/components/frontend/data-stores.md, Merges).
@@ -918,6 +970,8 @@ export const useTopViewStore = defineStore(
       mergeReid,
       teamClusteringRunId,
       reidRunId,
+      pitchFilterRunId,
+      mergePitchFilter,
       refreshBallBboxData,
       applyLocalBboxEdit,
       applyLocalBboxDelete,
@@ -962,6 +1016,7 @@ export const useTopViewStore = defineStore(
         "gridTransverse",
         "teamClusteringRunId",
         "reidRunId",
+        "pitchFilterRunId",
       ],
       storage: sessionStorage,
     },

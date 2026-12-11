@@ -13,8 +13,6 @@ logger = logging.getLogger(__name__)
 
 
 class PluginAvailable(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """Backend plugins whose Ray plugins are all deployed.
 
     plugins is null when the analyser cannot be asked; clients then offer everything.

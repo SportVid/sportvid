@@ -42,13 +42,15 @@ def _mark_running(plugin_run):
     """
     if plugin_run is None or plugin_run.status == PluginRun.STATUS_RUNNING:
         return
-    PluginRun.objects.filter(id=plugin_run.id).update(
+    updated = PluginRun.objects.filter(id=plugin_run.id).update(
         status=PluginRun.STATUS_RUNNING,
         progress=max(plugin_run.progress or 0.0, 0.01),
         update_date=timezone.now(),
     )
     plugin_run.status = PluginRun.STATUS_RUNNING
     plugin_run.progress = max(plugin_run.progress or 0.0, 0.01)
+    if not updated:
+        return  # deleted meanwhile: an event would bring it back into the browser's list
     try:
         publish_plugin_run(plugin_run)
     except Exception:
@@ -64,8 +66,12 @@ def _mark_waiting(plugin_run):
     """Show a run that waits for its video's conversion as WAITING (once) and push it live."""
     if plugin_run.status == PluginRun.STATUS_WAITING:
         return
-    PluginRun.objects.filter(id=plugin_run.id).update(status=PluginRun.STATUS_WAITING, update_date=timezone.now())
+    updated = PluginRun.objects.filter(id=plugin_run.id).update(
+        status=PluginRun.STATUS_WAITING, update_date=timezone.now()
+    )
     plugin_run.status = PluginRun.STATUS_WAITING
+    if not updated:
+        return  # deleted meanwhile: an event would bring it back into the browser's list
     try:
         publish_plugin_run(plugin_run)
     except Exception:
@@ -383,6 +389,36 @@ def run_plugin(self, args):
                 remove_uploaded_files(args.get("parameters"))
 
 
+CALIBRATION_PLUGINS = ("calibration_static_dlt", "calibration_lens_solve")
+UNFINISHED_STATUSES = (PluginRun.STATUS_QUEUED, PluginRun.STATUS_RUNNING, PluginRun.STATUS_WAITING)
+
+
+def _pending_dependency(plugin, parameters):
+    """The input run this run has to wait for, or None: the object tracker run it reads (until DONE), else an
+    unfinished calibration run over its ``calibration_id`` (it would read the asset's homography before that run
+    has written it)."""
+    dependency_id = next(
+        (parameters[name] for name in ("object_tracker_id", "object_tracker_run_id") if parameters.get(name)),
+        None,
+    )
+    if dependency_id:
+        run = PluginRun.objects.filter(id=dependency_id).first()
+        if run is not None and run.status != PluginRun.STATUS_DONE:
+            return run
+    calibration_id = parameters.get("calibration_id")
+    if calibration_id and plugin not in CALIBRATION_PLUGINS:
+        return (
+            PluginRun.objects.filter(
+                type__in=CALIBRATION_PLUGINS,
+                parameters__calibration_id=str(calibration_id),
+                status__in=UNFINISHED_STATUSES,
+            )
+            .order_by("date")
+            .first()
+        )
+    return None
+
+
 def _run_plugin(self, args):
     plugin = args.get("plugin")
     parameters = args.get("parameters") or {}
@@ -426,47 +462,39 @@ def _run_plugin(self, args):
                 return
         # Wait (Celery retry) until the runs this one takes as input are DONE; before the in_scheduler guard
         # (docs/components/backend/plugin-runs.md, Dependencies between runs).
-        dependency_id = next(
-            (
-                parameters[name]
-                for name in ("object_tracker_id", "object_tracker_run_id")
-                if parameters.get(name)
-            ),
-            None,
-        )
-        if dependency_id:
-            dependency_run = PluginRun.objects.filter(id=dependency_id).first()
-            if dependency_run is not None and dependency_run.status != PluginRun.STATUS_DONE:
-                if dependency_run.status in (PluginRun.STATUS_ERROR, PluginRun.STATUS_UNKNOWN):
-                    logger.error(
-                        "Dependency plugin run %s (%s) didn't finish -- aborting %s",
-                        dependency_id, dependency_run.status, plugin,
-                    )
-                    plugin_run_db.status = PluginRun.STATUS_ERROR
-                    plugin_run_db.failure_reason = {
-                        "type": "dependency_failed",
-                        "message": f"The {dependency_run.type} run this run depends on failed",
-                        "details": {"plugin_run_id": dependency_run.id.hex, "plugin": dependency_run.type},
-                    }
-                    _save_run(plugin_run_db)
-                    return
-                try:
-                    # ~30 minutes total (360 * 5s) before giving up. Celery counts every retry
-                    # of this task, so the ones spent waiting for the conversion don't count.
-                    self.retry(countdown=5, max_retries=360 + args.get("conversion_retries", 0))
-                except MaxRetriesExceededError:
-                    logger.error(
-                        "Dependency plugin run %s never finished -- aborting %s",
-                        dependency_id, plugin,
-                    )
-                    plugin_run_db.status = PluginRun.STATUS_ERROR
-                    plugin_run_db.failure_reason = {
-                        "type": "dependency_timeout",
-                        "message": f"The {dependency_run.type} run this run depends on did not finish in time",
-                        "details": {"plugin_run_id": dependency_run.id.hex, "plugin": dependency_run.type},
-                    }
-                    _save_run(plugin_run_db)
-                    return
+        dependency_run = _pending_dependency(plugin, parameters)
+        if dependency_run is not None:
+            dependency_id = dependency_run.id.hex
+            if dependency_run.status in (PluginRun.STATUS_ERROR, PluginRun.STATUS_UNKNOWN):
+                logger.error(
+                    "Dependency plugin run %s (%s) didn't finish -- aborting %s",
+                    dependency_id, dependency_run.status, plugin,
+                )
+                plugin_run_db.status = PluginRun.STATUS_ERROR
+                plugin_run_db.failure_reason = {
+                    "type": "dependency_failed",
+                    "message": f"The {dependency_run.type} run this run depends on failed",
+                    "details": {"plugin_run_id": dependency_run.id.hex, "plugin": dependency_run.type},
+                }
+                _save_run(plugin_run_db)
+                return
+            try:
+                # ~30 minutes total (360 * 5s) before giving up. Celery counts every retry
+                # of this task, so the ones spent waiting for the conversion don't count.
+                self.retry(countdown=5, max_retries=360 + args.get("conversion_retries", 0))
+            except MaxRetriesExceededError:
+                logger.error(
+                    "Dependency plugin run %s never finished -- aborting %s",
+                    dependency_id, plugin,
+                )
+                plugin_run_db.status = PluginRun.STATUS_ERROR
+                plugin_run_db.failure_reason = {
+                    "type": "dependency_timeout",
+                    "message": f"The {dependency_run.type} run this run depends on did not finish in time",
+                    "details": {"plugin_run_id": dependency_run.id.hex, "plugin": dependency_run.type},
+                }
+                _save_run(plugin_run_db)
+                return
 
         if plugin_run_db.in_scheduler:
             logger.warning("Job was rescheduled and will be canceled")

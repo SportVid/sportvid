@@ -89,8 +89,6 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
           params: { tracking_data_id: trackingDataId, video_id: videoId, offset, limit },
         });
 
-        if (res.data.status !== "ok") throw new Error("Chunk load failed");
-
         Object.assign(allFrames, res.data.frames);
         total = res.data.total;
         if (res.data.meta_data) metaData = res.data.meta_data;

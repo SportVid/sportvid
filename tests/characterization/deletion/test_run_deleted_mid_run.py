@@ -36,6 +36,26 @@ def test_finishing_a_deleted_run_does_not_insert_it_again(video, register_plugin
     assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
+def test_a_plugins_own_save_does_not_insert_a_deleted_run_again(video, register_plugin, caplog):
+    """The tasks save their run themselves (object_tracker: progress = 1.0; save() after the analyser). After a
+    delete that used to insert the run again, which then failed as internal_error and came back as an ERROR."""
+    run = make_run(video, type="fake")
+
+    def call(self, plugin_run=None, **kwargs):
+        PluginRun.objects.filter(id=run.id).delete()  # the user deletes the run meanwhile
+        plugin_run.progress = 1.0
+        plugin_run.save()
+        return {}
+    register_plugin("fake", call)
+
+    with caplog.at_level(logging.INFO, logger="backend"):
+        run_plugin(run_payload(run))
+
+    assert not PluginRun.objects.filter(id=run.id).exists()
+    assert "plugin_run.deleted_while_running" in [r.msg for r in caplog.records]
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
 def test_analyser_poll_aborts_the_job_when_the_run_is_gone(video, monkeypatch, log_lines):
     """Without the cancel message (Valkey down, or sent before the watcher subscribed) the poll notices the delete."""
     run = make_run(video, status=PluginRun.STATUS_RUNNING)

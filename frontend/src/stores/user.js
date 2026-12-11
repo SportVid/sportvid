@@ -1,6 +1,6 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 
 export const useUserStore = defineStore(
@@ -85,26 +85,23 @@ export const useUserStore = defineStore(
       try {
         const res = await axios.post(`${config.API_LOCATION}/user/get`);
 
-        if (res.data.status === "ok") {
-          userId.value = res.data.data.id || null;
-          username.value = res.data.data.username || null;
-          email.value = res.data.data.email || null;
-          role.value = res.data.data.role || null;
-          usedStorageSize.value = res.data.data.used_storage_size || 0;
-          maxStorageSize.value = res.data.data.max_storage_size || 0;
-          maxVideoSize.value = res.data.data.max_video_size || 0;
-          maxFileSize.value = res.data.data.max_file_size || 0;
-          dateJoined.value = res.data.data.date_joined || null;
-          dashboardLayout.value = res.data.data.dashboard_layout || null;
-          videoViewMode.value = res.data.data.video_view_mode || null;
-          experienceMode.value = res.data.data.experience_mode || "complex";
-          loggedIn.value = true;
-        } else {
-          clearUserState();
-        }
+        userId.value = res.data.data.id || null;
+        username.value = res.data.data.username || null;
+        email.value = res.data.data.email || null;
+        role.value = res.data.data.role || null;
+        usedStorageSize.value = res.data.data.used_storage_size || 0;
+        maxStorageSize.value = res.data.data.max_storage_size || 0;
+        maxVideoSize.value = res.data.data.max_video_size || 0;
+        maxFileSize.value = res.data.data.max_file_size || 0;
+        dateJoined.value = res.data.data.date_joined || null;
+        dashboardLayout.value = res.data.data.dashboard_layout || null;
+        videoViewMode.value = res.data.data.video_view_mode || null;
+        experienceMode.value = res.data.data.experience_mode || "complex";
+        loggedIn.value = true;
       } catch (error) {
         clearUserState();
-        console.error("Error fetching user data:", error);
+        // not_authenticated is the normal answer when nobody is logged in
+        if (errorBody(error).type !== "not_authenticated") console.error("Error fetching user data:", error);
       } finally {
         isLoading.value = false;
         isReady.value = true;
@@ -118,23 +115,22 @@ export const useUserStore = defineStore(
 
       try {
         const res = await axios.post(`${config.API_LOCATION}/user/login`, { params });
-        if (res.data.status === "ok") {
-          userId.value = res.data.data.id || null;
-          username.value = res.data.data.username || null;
-          email.value = res.data.data.email || null;
-          role.value = res.data.data.role || null;
-          usedStorageSize.value = res.data.data.used_storage_size || 0;
-          maxStorageSize.value = res.data.data.max_storage_size || 0;
-          maxVideoSize.value = res.data.data.max_video_size || 0;
-          maxFileSize.value = res.data.data.max_file_size || 0;
-          dateJoined.value = res.data.data.date_joined || null;
-          dashboardLayout.value = res.data.data.dashboard_layout || null;
-          videoViewMode.value = res.data.data.video_view_mode || null;
-          experienceMode.value = res.data.data.experience_mode || "complex";
-          loggedIn.value = true;
-          return res.data;
-        }
-        return res.data || { status: "error", message: "Invalid message." };
+        userId.value = res.data.data.id || null;
+        username.value = res.data.data.username || null;
+        email.value = res.data.data.email || null;
+        role.value = res.data.data.role || null;
+        usedStorageSize.value = res.data.data.used_storage_size || 0;
+        maxStorageSize.value = res.data.data.max_storage_size || 0;
+        maxVideoSize.value = res.data.data.max_video_size || 0;
+        maxFileSize.value = res.data.data.max_file_size || 0;
+        dateJoined.value = res.data.data.date_joined || null;
+        dashboardLayout.value = res.data.data.dashboard_layout || null;
+        videoViewMode.value = res.data.data.video_view_mode || null;
+        experienceMode.value = res.data.data.experience_mode || "complex";
+        loggedIn.value = true;
+        return res.data;
+      } catch (error) {
+        return errorBody(error);
       } finally {
         isLoading.value = false;
       }
@@ -147,11 +143,11 @@ export const useUserStore = defineStore(
 
       const params = { username: username.value };
       try {
-        const res = await axios.post(`${config.API_LOCATION}/user/logout`, { params });
-        if (res.data.status === "ok") {
-          clearUserState();
-          return true;
-        }
+        await axios.post(`${config.API_LOCATION}/user/logout`, { params });
+        clearUserState();
+        return true;
+      } catch (error) {
+        console.error("Failed to log out:", error);
         return false;
       } finally {
         isLoading.value = false;
@@ -162,21 +158,17 @@ export const useUserStore = defineStore(
       if (isLoading.value) return;
 
       isLoading.value = true;
-      let res = null;
 
+      let res;
       try {
         res = await axios.post(`${config.API_LOCATION}/user/register`, { params });
-        return res.data || { status: "error", message: "Invalid message." };
+      } catch (error) {
+        return errorBody(error);
       } finally {
         isLoading.value = false;
-        try {
-          if (res && res.data && res.data.status === "ok") {
-            await getUserData();
-          }
-        } catch (err) {
-          console.error("Failed to fetch user data after registration:", err);
-        }
       }
+      await getUserData();
+      return res.data;
     }
 
     const accountDeleted = ref(false);
@@ -188,10 +180,10 @@ export const useUserStore = defineStore(
 
       try {
         const res = await axios.post(`${config.API_LOCATION}/user/update`, { params });
-        if (res.data.status === "ok") {
-          await getUserData();
-        }
-        return res.data || { status: "error", message: "Invalid message." };
+        await getUserData();
+        return res.data;
+      } catch (error) {
+        return errorBody(error);
       } finally {
         isLoading.value = false;
       }
@@ -204,10 +196,10 @@ export const useUserStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/user/update`, {
           params: { update_type: "dashboard_layout", dashboard_layout: layout },
         });
-        return res.data || { status: "error", message: "Invalid message." };
+        return res.data;
       } catch (error) {
         console.error("Error saving dashboard layout:", error);
-        return { status: "error" };
+        return errorBody(error);
       }
     }
 
@@ -218,10 +210,10 @@ export const useUserStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/user/update`, {
           params: { update_type: "video_view_mode", video_view_mode: mode },
         });
-        return res.data || { status: "error", message: "Invalid message." };
+        return res.data;
       } catch (error) {
         console.error("Error saving video view mode:", error);
-        return { status: "error" };
+        return errorBody(error);
       }
     }
 
@@ -232,10 +224,10 @@ export const useUserStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/user/update`, {
           params: { update_type: "experience_mode", experience_mode: mode },
         });
-        return res.data || { status: "error", message: "Invalid message." };
+        return res.data;
       } catch (error) {
         console.error("Error saving experience mode:", error);
-        return { status: "error" };
+        return errorBody(error);
       }
     }
 
@@ -246,11 +238,11 @@ export const useUserStore = defineStore(
 
       try {
         const res = await axios.post(`${config.API_LOCATION}/user/delete`, { params });
-        if (res.data.status === "ok") {
-          clearUserState();
-          accountDeleted.value = true;
-        }
-        return res.data || { status: "error", message: "Invalid message." };
+        clearUserState();
+        accountDeleted.value = true;
+        return res.data;
+      } catch (error) {
+        return errorBody(error);
       } finally {
         isLoading.value = false;
       }

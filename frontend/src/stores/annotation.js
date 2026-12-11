@@ -34,10 +34,10 @@ export const useAnnotationStore = defineStore("annotation", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/annotation/create`, params);
-      if (res.data.status === "ok") {
-        addToStore([res.data.entry]);
-        return res.data.entry.id;
-      }
+      addToStore([res.data.entry]);
+      return res.data.entry.id;
+    } catch (error) {
+      console.error("Failed to create annotation:", error);
     } finally {
       isLoading.value = false;
     }
@@ -56,9 +56,9 @@ export const useAnnotationStore = defineStore("annotation", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/annotation/update`, params);
-      if (res.data.status === "ok") {
-        updateInStore([{ id: annotationId, name, color, category_id: categoryId }]);
-      }
+      updateInStore([{ id: annotationId, name, color, category_id: categoryId }]);
+    } catch (error) {
+      console.error("Failed to update annotation:", error);
     } finally {
       isLoading.value = false;
     }
@@ -74,9 +74,9 @@ export const useAnnotationStore = defineStore("annotation", () => {
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/annotation/list`, { params });
-      if (res.data.status === "ok") {
-        updateStore(res.data.entries);
-      }
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list annotations:", error);
     } finally {
       isLoading.value = false;
     }

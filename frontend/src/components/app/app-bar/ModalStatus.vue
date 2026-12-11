@@ -1,5 +1,5 @@
 <template>
-  <v-dialog v-model="dialog" width="900px">
+  <v-dialog v-model="dialog" width="1000px" max-width="95vw">
     <v-card>
       <v-toolbar color="primary">
         <v-toolbar-title class="text-h6">
@@ -106,13 +106,10 @@
           class="mb-3 status-table"
         >
           <template #item.type="{ item }">
-            <div>{{ item.type }}</div>
-            <div v-if="variantText(item)" class="text-caption text-medium-emphasis">
-              {{ variantText(item) }}
-            </div>
+            {{ item.type }}
           </template>
           <template #item.date="{ item }">
-            {{ formatLocalDate(item.date) }}
+            <span class="text-no-wrap">{{ formatLocalDate(item.date) }}</span>
           </template>
           <template #item.progress="{ item, index }">
             <div class="d-flex align-center" style="gap: 8px; min-width: 120px">
@@ -133,47 +130,171 @@
           </template>
           <template #item.status="{ item, value }">
             <v-chip
-              v-if="runDetail(item)"
-              :color="runDetail(item).kind === 'warning' ? 'warning' : progressColor(value)"
+              :color="runDetail(item)?.kind === 'warning' ? 'warning' : progressColor(value)"
               variant="flat"
-              :prepend-icon="runDetail(item).kind === 'warning' ? 'mdi-alert-outline' : undefined"
-              :append-icon="expandedIds.includes(item.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+              :prepend-icon="runDetail(item)?.kind === 'warning' ? 'mdi-alert-outline' : undefined"
               @click="toggleExpanded(item.id)"
             >
               {{ getStatusText(value) }}
             </v-chip>
-            <v-chip v-else :color="progressColor(value)" variant="flat">
-              {{ getStatusText(value) }}
-            </v-chip>
+          </template>
+          <template #item.actions="{ item }">
+            <div class="d-flex align-center justify-end text-no-wrap">
+              <template v-if="props.canWrite">
+                <v-btn
+                  icon="mdi-restart"
+                  size="small"
+                  variant="text"
+                  color="primary"
+                  :disabled="!canRestart(item)"
+                  @click="openRestart(item)"
+                />
+
+                <v-menu location="bottom end" :close-on-content-click="false">
+                  <template #activator="{ props: menuProps }">
+                    <v-btn
+                      v-bind="menuProps"
+                      icon="mdi-delete-outline"
+                      size="small"
+                      variant="text"
+                      color="error"
+                    />
+                  </template>
+                  <template #default="{ isActive }">
+                    <v-card width="480" class="pa-3">
+                      <div class="text-body-2 mb-3">{{ $t("modal.status.run.delete_confirm") }}</div>
+                      <div class="d-flex justify-end" style="gap: 8px">
+                        <v-btn size="small" variant="text" @click="isActive.value = false">
+                          {{ $t("button.cancel") }}
+                        </v-btn>
+                        <v-btn
+                          size="small"
+                          color="error"
+                          variant="flat"
+                          @click="
+                            isActive.value = false;
+                            deleteRun(item);
+                          "
+                        >
+                          {{ $t("button.delete") }}
+                        </v-btn>
+                      </div>
+                    </v-card>
+                  </template>
+                </v-menu>
+              </template>
+
+              <v-btn
+                :icon="expandedIds.includes(item.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                size="small"
+                variant="text"
+                @click="toggleExpanded(item.id)"
+              />
+            </div>
           </template>
           <template #expanded-row="{ columns, item }">
-            <tr v-if="runDetail(item)" class="detail-row">
+            <tr class="detail-row">
               <td :colspan="columns.length">
-                <div
-                  v-for="(line, i) in runDetail(item).lines"
-                  :key="i"
-                  class="run-detail text-body-2 d-flex align-start"
-                >
-                  <v-icon
-                    v-if="i === 0"
-                    size="18"
-                    :color="runDetail(item).kind"
-                    class="mr-2"
-                  >
-                    {{
-                      runDetail(item).kind === "warning"
-                        ? "mdi-alert-outline"
-                        : "mdi-alert-circle-outline"
-                    }}
-                  </v-icon>
-                  <span :class="{ 'detail-indent': i > 0 }">{{ line }}</span>
+                <div class="run-details">
+                  <!-- what went wrong first: with many parameters it would otherwise end up far down -->
+                  <template v-if="runDetail(item)">
+                    <div
+                      v-for="(line, i) in runDetail(item).lines"
+                      :key="i"
+                      class="run-detail text-body-2 d-flex align-start"
+                    >
+                      <v-icon v-if="i === 0" size="18" :color="runDetail(item).kind" class="mr-2">
+                        {{
+                          runDetail(item).kind === "warning"
+                            ? "mdi-alert-outline"
+                            : "mdi-alert-circle-outline"
+                        }}
+                      </v-icon>
+                      <span :class="{ 'detail-indent': i > 0 }">{{ line }}</span>
+                    </div>
+                    <v-divider class="my-2" />
+                  </template>
+
+                  <div v-if="variantText(item)" class="text-body-2 mb-2">
+                    <span class="text-medium-emphasis">{{ $t("modal.status.run.method") }}:</span>
+                    {{ variantText(item) }}
+                  </div>
+
+                  <!-- What a calibration run computed: its calibration's camera pose and, for a solved
+                       lens, the solver's stats (the asset list's calibrations, matched by run id) -->
+                  <template v-if="runCalibration(item)">
+                    <div class="text-caption text-medium-emphasis mb-1">
+                      {{ $t("modal.status.run.result.title") }}
+                    </div>
+                    <div class="param-grid">
+                      <div
+                        v-for="entry in resultEntries(item)"
+                        :key="entry.key"
+                        class="param-entry"
+                      >
+                        <span class="text-medium-emphasis">{{ entry.label }}:</span>
+                        <span class="param-value">{{ entry.value }}</span>
+                      </div>
+                    </div>
+                    <div class="text-caption text-medium-emphasis mt-1">
+                      {{
+                        runCalibration(item).camera_pose
+                          ? $t("modal.status.run.result.pose_hint")
+                          : $t("modal.status.run.result.no_pose")
+                      }}
+                    </div>
+                    <v-divider class="my-2" />
+                  </template>
+
+                  <div class="text-caption text-medium-emphasis mb-1">
+                    {{ $t("modal.status.run.parameters") }}
+                  </div>
+                  <template v-if="parameterEntries(item).length">
+                    <div class="param-grid">
+                      <div
+                        v-for="entry in visibleParameterEntries(item)"
+                        :key="entry.key"
+                        class="param-entry"
+                      >
+                        <span class="text-medium-emphasis">{{ entry.label }}:</span>
+                        <span class="param-value">{{ entry.value }}</span>
+                      </div>
+                    </div>
+                    <v-btn
+                      v-if="parameterEntries(item).length > COLLAPSED_PARAMETERS"
+                      variant="text"
+                      size="small"
+                      density="comfortable"
+                      color="primary"
+                      class="mt-1 px-1"
+                      :append-icon="
+                        allParamsIds.includes(item.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'
+                      "
+                      @click="toggleAllParams(item.id)"
+                    >
+                      {{
+                        allParamsIds.includes(item.id)
+                          ? $t("modal.status.run.parameters_less")
+                          : $t("modal.status.run.parameters_more", {
+                              n: parameterEntries(item).length,
+                            })
+                      }}
+                    </v-btn>
+                  </template>
+                  <div v-else class="text-body-2 text-medium-emphasis">
+                    {{ $t("modal.status.run.no_parameters") }}
+                  </div>
                 </div>
               </td>
             </tr>
           </template>
         </v-data-table>
 
-        <v-expansion-panels v-if="props.canWrite" data-tour="status-delete-panel">
+        <!-- Bulk deletion is a development tool; users delete single runs in the table above. -->
+        <v-expansion-panels
+          v-if="props.canWrite && userStore.role === 'admin'"
+          data-tour="status-delete-panel"
+        >
           <v-expansion-panel>
             <v-expansion-panel-title class="delete-panel-title">{{
               $t("modal.status.delete.title")
@@ -286,6 +407,18 @@
       </v-card-text>
     </v-card>
   </v-dialog>
+
+  <ModalPluginRun
+    v-if="restartRun"
+    v-model="showRestart"
+    :plugin="restartRun.plugin"
+    :name="$t(`modal.plugin.${restartForm.texts}.plugin_name`)"
+    :description="$t(`modal.plugin.${restartForm.texts}.plugin_description`)"
+    :paramsFactory="restartForm.factory"
+    :videoId="playerStore.videoId"
+    :restartRunId="restartRun.id"
+    :initialValues="restartRun.request_parameters ?? restartRun.parameters"
+  />
 </template>
 
 <script setup>
@@ -296,10 +429,18 @@ import { usePluginRunStore } from "@/stores/plugin_run";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
 import { usePositionDataStatus } from "@/composables/usePositionDataStatus";
+import { PLUGIN_FORMS } from "@/composables/usePluginParams";
+import { useUserStore } from "@/stores/user";
+import { useCalibrationAssetStore } from "@/stores/calibration_asset";
+import { usePositionDataStore } from "@/stores/position_data";
+import ModalPluginRun from "@/components/app/app-bar/ModalPluginRun.vue";
 
 const pluginRunStore = usePluginRunStore();
 const playerStore = usePlayerStore();
 const pluginRunResultStore = usePluginRunResultStore();
+const userStore = useUserStore();
+const calibrationAssetStore = useCalibrationAssetStore();
+const positionDataStore = usePositionDataStore();
 
 const props = defineProps({
   modelValue: {
@@ -316,18 +457,24 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits();
+const emit = defineEmits(["update:modelValue"]);
 
 const { t, te } = useI18n();
 
 const pluginTypes = computed(() => [...new Set(props.pluginRuns.map((p) => p.type))]);
 const selectedPlugin = ref(null);
 const selectedIds = ref([]);
+// The list changes with every progress event of a running plugin, so only what no longer exists is dropped
+// from the selection -- clearing it on every change made a pick vanish again right away.
 watch(
   () => props.pluginRuns,
-  () => {
-    selectedPlugin.value = null;
-    selectedIds.value = [];
+  (runs) => {
+    const ids = new Set(runs.map((r) => r.id));
+    const kept = selectedIds.value.filter((id) => ids.has(id));
+    if (kept.length !== selectedIds.value.length) selectedIds.value = kept;
+    if (selectedPlugin.value && !runs.some((r) => r.type === selectedPlugin.value)) {
+      selectedPlugin.value = null;
+    }
   }
 );
 
@@ -348,10 +495,12 @@ watch(
 );
 
 const headers = [
-  { title: t("modal.status.plugin_name"), align: "start", key: "type", width: "40%" },
-  { title: t("modal.status.date"), align: "start", key: "date", width: "25%" },
-  { title: t("modal.status.progress"), align: "start", key: "progress", width: "20%" },
-  { title: t("modal.status.status"), align: "start", key: "status", width: "15%" },
+  { title: t("modal.status.plugin_name"), align: "start", key: "type", width: "32%" },
+  { title: t("modal.status.date"), align: "start", key: "date", width: "19%" },
+  { title: t("modal.status.progress"), align: "start", key: "progress", width: "24%" },
+  { title: t("modal.status.status"), align: "start", key: "status", width: "13%" },
+  // as narrow as its three buttons, so they sit right next to the status
+  { title: "", align: "end", key: "actions", width: "1%", sortable: false },
 ];
 
 const progressColor = (status) => {
@@ -365,7 +514,8 @@ const getStatusText = (status) => {
   return t(`modal.plugin.status.${status.toLowerCase()}`);
 };
 
-// Rows whose failure reason / notices are unfolded below them (toggled by clicking the status chip).
+// Rows whose details (method, parameters, failure reason / notices) are unfolded below them (toggled by the
+// chevron or the status chip).
 const expandedIds = ref([]);
 const toggleExpanded = (id) => {
   expandedIds.value = expandedIds.value.includes(id)
@@ -391,7 +541,7 @@ const OUTCOME_GROUPS = {
 };
 const outcomeKey = (run, suffix) => `modal.plugin.outcome.${OUTCOME_GROUPS[run.plugin] ?? run.plugin}.${suffix}`;
 
-// The method a run actually used, shown below its name: from the backend's outcome.variant once it
+// The method a run actually used, shown in its unfolded details: from the backend's outcome.variant once it
 // is through (calibration_lens_solve may have fallen back to no lens correction), before that what
 // its type plans to do. Plugins without outcome texts show nothing.
 const variantText = (run) => {
@@ -410,6 +560,16 @@ const runDetail = (run) => {
   if (run.status === "ERROR") {
     const text = run.failure_reason && reasonText(run.failure_reason);
     return { kind: "error", lines: [text || t("modal.plugin.failure.internal_error")] };
+  }
+  // UNKNOWN: interrupted by a worker restart and not started again, with why not (backend/plugin_runs.py);
+  // the restart button starts it again by hand.
+  if (run.status === "UNKNOWN") {
+    const text = run.failure_reason && reasonText(run.failure_reason);
+    if (!text) return null;
+    const lines = [text];
+    const blockerKey = `modal.plugin.failure.not_requeued.${run.failure_reason.details?.not_requeued}`;
+    if (te(blockerKey)) lines.push(t("modal.plugin.outcome.reason", { reason: t(blockerKey) }));
+    return { kind: "warning", lines };
   }
   const notices = run.status === "DONE" ? run.outcome?.notices ?? [] : [];
   if (!notices.length) return null;
@@ -467,14 +627,216 @@ const stateText = (state, types = null) => {
 
 // Just the type lists the template needs for stateText()'s progress lookup -- the actual
 // state derivation lives in usePositionDataStatus now.
-const posdataAllTypes = ["bytetrack", "object_tracker", "calibration_static_dlt", "calibration_lens_solve", "posdata_convert"];
+const posdataAllTypes = ["object_tracker", "calibration_static_dlt", "calibration_lens_solve", "posdata_convert"];
 const kpiTypes = ["kpi_computation"];
 
 // Cheap call (no add_results) so tracker runs can be classified as player- vs.
 // object(ball)-tracking via their result name (see usePositionDataStatus's isBallTrackerRun).
+// The calibration assets and position data lists name the IDs among the parameters (parameterEntries).
 onMounted(() => {
   pluginRunResultStore.fetchForVideo({ videoId: playerStore.videoId });
+  calibrationAssetStore.loadCalibrationAssetsList();
+  positionDataStore.loadPositionDataList();
 });
+
+// --- restart / delete a single run ---
+
+// Restart opens the plugin's own form, filled with what the run was submitted with; the new run replaces it
+// (ModalPluginRun deletes the old one once the new one is queued). Only for types with a form there.
+const canRestart = (run) => !!PLUGIN_FORMS[run.plugin];
+const restartRun = ref(null);
+const restartForm = computed(() => (restartRun.value ? PLUGIN_FORMS[restartRun.value.plugin] : null));
+const showRestart = computed({
+  get: () => !!restartRun.value,
+  set: (open) => {
+    if (!open) restartRun.value = null;
+  },
+});
+const openRestart = (run) => {
+  if (canRestart(run)) restartRun.value = run;
+};
+
+// One run with its results (and what was computed from them), like the bulk delete below; a run that is
+// still queued or running is cancelled by the backend.
+const deleteRun = (run) => pluginRunStore.deletePlugins({ ids: [run.id] });
+
+// --- the parameters a run was started with, for its unfolded details ---
+
+// Where a parameter's label is looked up: the run type's own form texts first.
+const LABEL_SCOPES = {
+  calibration_static_dlt: ["calibration_static_dlt", "calibration_lens_solve"],
+  calibration_lens_solve: ["calibration_lens_solve", "calibration_static_dlt"],
+};
+// Parameters whose form field has another name.
+const LABEL_ALIASES = { pitch_limiter: "play_area" };
+
+const translated = (key) => (te(key) && typeof t(key) === "string" && t(key) !== key ? t(key) : null);
+
+const paramLabel = (run, path) => {
+  const name = path[path.length - 1];
+  // a nested group's field is named <subgroup>_<name> in the form (tracker_params.gta_link.enabled)
+  const names = path.length > 2 ? [`${path[path.length - 2]}_${name}`, name] : [name];
+  const scopes = LABEL_SCOPES[run.plugin] ?? [run.plugin];
+  for (const n of names.map((n) => LABEL_ALIASES[n] ?? n)) {
+    for (const scope of scopes) {
+      const text = translated(`modal.plugin.${scope}.${n}`);
+      if (text) return text;
+    }
+    const generic = translated(`modal.plugin.${n}`);
+    if (generic) return generic;
+  }
+  return names[0].replace(/_/g, " ");
+};
+
+const normalizeId = (id) => String(id).replace(/-/g, "").toLowerCase();
+const isId = (value) => typeof value === "string" && /^[0-9a-f]{32}$/.test(normalizeId(value));
+
+// An ID among the parameters by the name of what it refers to, if that is loaded: another run of this video,
+// a calibration asset, a position data set.
+const referenceName = (value) => {
+  const id = normalizeId(value);
+  const run = props.pluginRuns.find((r) => normalizeId(r.id) === id);
+  if (run) return `${run.type} (${formatLocalDate(run.date)})`;
+  const asset = Object.values(calibrationAssetStore.calibrationAssetsList || {}).find(
+    (a) => normalizeId(a.id) === id
+  );
+  if (asset) return asset.name;
+  const data = (positionDataStore.positionDataList || []).find((d) => normalizeId(d.id) === id);
+  if (data) return data.name;
+  return null;
+};
+
+const formatNumber = (value) => (Number.isInteger(value) ? String(value) : String(+value.toFixed(4)));
+
+// --- what a calibration run computed ---
+
+const CALIBRATION_PLUGINS = ["calibration_static_dlt", "calibration_lens_solve"];
+
+// The calibration a run produced, from the calibration assets list loaded on mount (each calibration names
+// its run); null for other runs, and for a calibration run that failed or whose asset is gone.
+const runCalibration = (run) => {
+  if (!CALIBRATION_PLUGINS.includes(run.plugin)) return null;
+  const id = normalizeId(run.id);
+  for (const asset of Object.values(calibrationAssetStore.calibrationAssetsList || {})) {
+    const calibration = (asset.calibrations || []).find(
+      (c) => c.plugin_run_id && normalizeId(c.plugin_run_id) === id
+    );
+    if (calibration) return calibration;
+  }
+  return null;
+};
+
+const fixed = (value, digits) => (value === null || value === undefined ? "–" : (+value).toFixed(digits));
+
+// The calibration's numbers as { key, label, value }: its error on the clicked points, the camera pose
+// (only with a lens: profile or solved) and, for a solved lens, what the solver fitted it to.
+const resultEntries = (run) => {
+  const calibration = runCalibration(run);
+  if (!calibration) return [];
+  const entries = [];
+  const add = (key, value) => entries.push({ key, label: t(`modal.status.run.result.${key}`), value });
+
+  if (calibration.reprojection_error != null) {
+    add("reprojection_error", `${fixed(calibration.reprojection_error, 2)} m`);
+  }
+  const pose = calibration.camera_pose;
+  if (pose) {
+    add("position", `${fixed(pose.position?.x, 1)} m / ${fixed(pose.position?.y, 1)} m`);
+    add("height", `${fixed(pose.height, 1)} m`);
+    add("tilt", `${fixed(pose.tilt_deg, 1)}°`);
+    add("heading", `${fixed(pose.heading_deg, 0)}°`);
+    add("fov", `${fixed(pose.horizontal_fov_deg, 1)}°`);
+  }
+  const solver = calibration.solver;
+  if (solver) {
+    add("markings", String(solver.markings.length));
+    add(
+      "dropped_markings",
+      solver.dropped_markings.length
+        ? solver.dropped_markings.map((name) => name.replace(/_/g, " ")).join(", ")
+        : t("modal.status.run.result.none")
+    );
+    add("line_rms", `${fixed(solver.line_rms_px, 2)} px`);
+    if (solver.arc_rms_px != null) add("arc_rms", `${fixed(solver.arc_rms_px, 2)} px`);
+    add("pose_rmse", `${fixed(solver.pose_rmse_px, 2)} px`);
+    if (solver.valid_fraction != null) {
+      add("valid_fraction", `${Math.round(solver.valid_fraction * 100)} %`);
+    }
+  }
+  return entries;
+};
+
+const paramValue = (run, path, value, params) => {
+  const name = path[path.length - 1];
+  if (value === null || value === undefined || value === "") return "–";
+  if (typeof value === "boolean") return value ? t("modal.status.run.yes") : t("modal.status.run.no");
+  if (typeof value === "number") return formatNumber(value);
+  if (name === "pitch_limiter" && Array.isArray(value)) {
+    const space = params.pitch_limiter_space;
+    return t("modal.status.run.points", {
+      n: value.length,
+      space: translated(`play_area.space_${space}`) ?? space ?? "",
+    });
+  }
+  if (Array.isArray(value)) {
+    return value.every((v) => v === null || typeof v !== "object")
+      ? value.map((v) => (typeof v === "number" ? formatNumber(v) : String(v))).join(", ")
+      : t("modal.status.run.entries", { n: value.length });
+  }
+  if (typeof value === "object") return JSON.stringify(value);
+  if (isId(value)) return referenceName(value) ?? value;
+  // an option of a select: its title in the form (modal.plugin.<plugin>.<name>_<value>)
+  const scopes = LABEL_SCOPES[run.plugin] ?? [run.plugin];
+  for (const scope of scopes) {
+    const text = translated(`modal.plugin.${scope}.${name}_${value}`);
+    if (text) return text;
+  }
+  return value;
+};
+
+// Folded, the details show the first three rows of the parameter grid (3 columns); "show all" unfolds the rest.
+const COLLAPSED_PARAMETERS = 9;
+const allParamsIds = ref([]);
+const toggleAllParams = (id) => {
+  allParamsIds.value = allParamsIds.value.includes(id)
+    ? allParamsIds.value.filter((e) => e !== id)
+    : [...allParamsIds.value, id];
+};
+const visibleParameterEntries = (run) => {
+  const entries = parameterEntries(run);
+  return allParamsIds.value.includes(run.id) ? entries : entries.slice(0, COLLAPSED_PARAMETERS);
+};
+
+// Every parameter of the run as { key, label, value }, nested groups (detector_params, ...) flattened. The
+// validated parameters, so defaults the form didn't send are listed too; uploaded files by their name.
+const parameterEntries = (run) => {
+  const params = run.parameters || run.request_parameters;
+  if (!params || typeof params !== "object") return [];
+  const entries = [];
+  const walk = (obj, path) => {
+    for (const [name, value] of Object.entries(obj)) {
+      const p = [...path, name];
+      if (path.length === 0 && name === "_files") {
+        for (const [fileParam, fileName] of Object.entries(value || {})) {
+          entries.push({
+            key: `_files.${fileParam}`,
+            label: `${t("modal.status.run.file")} (${fileParam.replace(/_/g, " ")})`,
+            value: fileName || "–",
+          });
+        }
+        continue;
+      }
+      if (name.startsWith("_") || name === "pitch_limiter_space") continue;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        walk(value, p);
+        continue;
+      }
+      entries.push({ key: p.join("."), label: paramLabel(run, p), value: paramValue(run, p, value, params) });
+    }
+  };
+  walk(params, []);
+  return entries;
+};
 
 // Fed straight from the live event stream now -- the analyser's own progress is carried
 // all the way through instead of only landing on 0 and 1 (see utils/analyser_client.py).
@@ -546,9 +908,13 @@ const formatLocalDate = (dateString) => {
   background-color: rgba(244, 67, 54, 0.12);
 }
 
-/* An unfolded row and its failure reason read as one block: no divider between them. */
+/* An unfolded row and its details read as one block: no divider between them. */
 .status-table :deep(tr.row-expanded > td) {
   border-bottom: none !important;
+}
+
+.run-details {
+  padding: 4px 0 12px;
 }
 
 .run-detail {
@@ -556,8 +922,22 @@ const formatLocalDate = (dateString) => {
   line-height: 1.4;
 }
 
-.run-detail:last-child {
-  padding-bottom: 10px;
+.param-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 24px;
+  row-gap: 2px;
+}
+
+.param-entry {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.param-value {
+  margin-left: 4px;
+  font-weight: 500;
 }
 
 /* follow-up lines align with the text of the first one, past its icon */
