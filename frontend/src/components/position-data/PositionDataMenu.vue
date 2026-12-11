@@ -37,7 +37,7 @@
                   class="mt-1 ga-4"
                 >
                   <v-btn
-                    data-tour="posdata-generate-bytetrack"
+                    data-tour="posdata-generate-object-tracker"
                     @click="showObjectTrackerModal = true"
                   >
                     {{ $t("position_data.generate.object_tracker") }}
@@ -54,6 +54,16 @@
                        both open their own run picker inside the modal, so they stay usable even
                        before/without one, same as Object Tracker/DLT above don't gate on
                        each other either. -->
+                  <!-- Post-processing of a player Object Tracker run: tracks outside the pitch or a
+                       play area set by hand become bystanders (or are removed); belongs before Team
+                       Assignment, which skips the bystanders. -->
+                  <v-btn
+                    data-tour="posdata-generate-pitch-filter"
+                    @click="showPitchFilterModal = true"
+                  >
+                    {{ $t("position_data.generate.pitch_filter") }}
+                  </v-btn>
+
                   <v-btn
                     data-tour="posdata-generate-team-assignment"
                     @click="showTeamAssignmentModal = true"
@@ -141,7 +151,7 @@
             :description="$t('modal.plugin.object_tracker.plugin_description')"
             :paramsFactory="objectTrackerParams"
             :videoId="playerStore.videoId"
-            runButtonDataTour="posdata-bytetrack-run"
+            runButtonDataTour="posdata-object-tracker-run"
           />
           <ModalPluginRun
             v-if="showDltModal"
@@ -152,6 +162,16 @@
             :paramsFactory="calibrationParams"
             :videoId="playerStore.videoId"
             runButtonDataTour="posdata-dlt-apply"
+          />
+          <ModalPluginRun
+            v-if="showPitchFilterModal"
+            v-model="showPitchFilterModal"
+            plugin="pitch_filter"
+            :name="$t('modal.plugin.pitch_filter.plugin_name')"
+            :description="$t('modal.plugin.pitch_filter.plugin_description')"
+            :paramsFactory="pitchFilterParams"
+            :videoId="playerStore.videoId"
+            runButtonDataTour="posdata-pitch-filter-run"
           />
           <ModalPluginRun
             v-if="showTeamAssignmentModal"
@@ -243,6 +263,7 @@ import {
   teamClusteringParams,
   osnetReidParams,
   kpiComputationParams,
+  pitchFilterParams,
 } from "@/composables/usePluginParams";
 import { usePositionDataStatus } from "@/composables/usePositionDataStatus";
 import ModalPluginRun from "@/components/app/app-bar/ModalPluginRun.vue";
@@ -277,6 +298,7 @@ const showModalPositionDataUpload = ref(false);
 const showModalPositionDataSelect = ref(false);
 const showObjectTrackerModal = ref(false);
 const showDltModal = ref(false);
+const showPitchFilterModal = ref(false);
 const showTeamAssignmentModal = ref(false);
 const showReIdentificationModal = ref(false);
 const showKpiComputationModal = ref(false);

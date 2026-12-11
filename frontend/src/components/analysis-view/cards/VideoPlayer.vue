@@ -4,6 +4,19 @@
       <div class="video-title">{{ playerStore.videoName }}</div>
     </div>
 
+    <!-- Neither hls.js (no MediaSource / H.264) nor native HLS: no source can be set, so say why
+         instead of a play button that fails with "no supported sources". -->
+    <v-alert
+      v-if="playbackUnsupported"
+      type="warning"
+      density="compact"
+      variant="tonal"
+      border="start"
+      class="mb-2"
+    >
+      {{ $t("video_player.unsupported_browser") }}
+    </v-alert>
+
     <v-row justify="center" class="video-row">
       <Teleport to="body" :disabled="!isPip">
         <div
@@ -859,6 +872,8 @@ const entityLabelKey = (teamId) => {
 
 const videoContainer = ref(null);
 const videoElement = ref(null);
+// Set when the browser can play HLS neither through hls.js nor natively (e.g. Electron builds without H.264).
+const playbackUnsupported = ref(false);
 onMounted(() => {
   if (videoElement.value) playerStore.videoElement = videoElement.value;
 });
@@ -1304,6 +1319,8 @@ watch(
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsUrl;
+    } else {
+      playbackUnsupported.value = true;
     }
   },
   { immediate: true }

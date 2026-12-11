@@ -93,7 +93,7 @@ The Vue app calls the Django API at `/api` (same origin). Django answers from Po
 
 - Vue 3, Vuetify 3, Pinia, vue-i18n (en/de), PixiJS/paper.js/d3/Plotly, hls.js.
 - `src/stores/`: one Pinia store per API resource; **all** HTTP goes through stores and `src/plugins/axios.js` (T19).
-- `src/composables/usePluginParams.js` + `components/app/app-bar/ModalPluginRun.vue`: plugin forms. `ModalPlugin.vue` (batch dialog) is being retired.
+- `src/composables/usePluginParams.js` + `components/app/app-bar/ModalPluginRun.vue`: plugin forms and the plugin registry `PLUGINS` (names, forms, icons, batch). `ModalPlugin.vue` is the gallery's batch dialog, a list over `PLUGINS` that opens `ModalPluginRun.vue` for several videos.
 - `src/locales/en.json`, `de.json`: every key in both.
 - Since 2026-11-17 the frontend is changed only for trivial edits; larger frontend needs go to [docs/todos/FRONTEND.md](../todos/FRONTEND.md).
 - No tests and no linter yet.

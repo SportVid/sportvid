@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { ref, shallowRef, computed } from "vue";
 import { useTopViewStore } from "@/stores/top_view";
 import { usePlayerStore } from "@/stores/player";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 
 export const useVisualizationStore = defineStore(
@@ -105,13 +105,6 @@ export const useVisualizationStore = defineStore(
             },
           });
 
-          if (res.data.status === "error" && res.data.type === "not_found") {
-            // No KPI data for this tracking_data_id
-            return;
-          }
-
-          if (res.data.status !== "ok") throw new Error("KPI chunk load failed");
-
           Object.assign(allFrames, res.data.frames);
           total = res.data.total;
           if (res.data.meta_data) metaData = res.data.meta_data;
@@ -127,7 +120,8 @@ export const useVisualizationStore = defineStore(
         kpiMetaTeamIds.value = metaData?.team_ids ?? {};
         kpiDataLoaded.value = true;
       } catch (err) {
-        console.error("loadKpiData failed:", err);
+        // not_found: no KPI data for this tracking_data_id
+        if (errorBody(err).type !== "not_found") console.error("loadKpiData failed:", err);
       } finally {
         isLoadingKpi.value = false;
       }

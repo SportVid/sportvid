@@ -45,7 +45,6 @@ def parse_number(val):
 class VideoUpload(ApiView):
     json_body = False  # multipart/form data
 
-    legacy_errors = False  # already answered errors with error status codes
 
     def submit_analyse(self, plugins, **kwargs):
         plugin_manager = PluginManager()
@@ -144,8 +143,6 @@ class VideoUpload(ApiView):
 
 
 class VideoList(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
 
@@ -167,8 +164,6 @@ class VideoList(ApiView):
 
 
 class VideoGet(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
 
@@ -195,8 +190,6 @@ class VideoGet(ApiView):
 
 
 class VideoRename(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data
@@ -230,8 +223,6 @@ class VideoRename(ApiView):
 
 
 class VideoDelete(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data

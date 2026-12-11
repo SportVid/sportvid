@@ -87,6 +87,27 @@
               density="compact"
               data-tour="posdata-create-ball-tracking"
             />
+            <!-- Pitch filter on the player tracking, before Team Assignment / Re-ID (they then read the
+                 filtered run): tracks outside the play area become bystanders. Whole pitch by default. -->
+            <div class="d-flex align-center" data-tour="posdata-create-pitch-filter">
+              <v-checkbox
+                v-model="pitchFilter"
+                :label="$t('position_data.generate.pitch_filter')"
+                hide-details
+                density="compact"
+              />
+              <v-tooltip location="top">
+                <template #activator="{ props: tooltipProps }">
+                  <v-icon
+                    v-bind="tooltipProps"
+                    icon="mdi-information-outline"
+                    size="small"
+                    class="text-grey ml-1"
+                  />
+                </template>
+                {{ $t("position_data.generate.pitch_filter_hint") }}
+              </v-tooltip>
+            </div>
             <div class="d-flex align-center">
               <v-checkbox
                 v-model="teamAssignment"
@@ -130,9 +151,23 @@
           </v-col>
         </v-row>
 
+        <!-- Play area of the pitch filter, only while it is ticked above. -->
+        <template v-if="pitchFilter">
+          <v-divider class="my-6" />
+          <PlayAreaEditor
+            v-model="playArea"
+            :calibrationId="calibrationId || null"
+            class="mx-2"
+          />
+        </template>
+
         <v-row class="mt-4">
           <v-spacer />
-          <v-btn :disabled="!calibrationId" data-tour="posdata-create-run" @click="runPlugins">
+          <v-btn
+            :disabled="!calibrationId || (pitchFilter && !isPlayAreaValid(playArea))"
+            data-tour="posdata-create-run"
+            @click="runPlugins"
+          >
             {{ $t("button.run_plugins") }}
           </v-btn>
         </v-row>
@@ -157,9 +192,12 @@ import {
   objectTrackerParams,
   teamClusteringParams,
   osnetReidParams,
+  pitchFilterParams,
   submitPlugin,
 } from "@/composables/usePluginParams";
 import LensProfileSelect from "@/components/video/LensProfileSelect.vue";
+import PlayAreaEditor from "@/components/position-data/PlayAreaEditor.vue";
+import { defaultPlayArea, isPlayAreaValid } from "@/plugins/play_area";
 import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCalibrationAssetCreate.vue";
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";
 
@@ -254,6 +292,10 @@ if (ballTargetField) ballTargetField.value = "ball";
 
 const teamClusteringParamsObj = teamClusteringParams();
 const osnetReidParamsObj = osnetReidParams();
+const pitchFilterParamsObj = pitchFilterParams();
+
+const pitchFilter = ref(false);
+const playArea = ref(defaultPlayArea());
 
 const submitObjectTracker = (params) =>
   submitPlugin(
@@ -272,9 +314,10 @@ const submitWithObjectTrackerId = (params, plugin, objectTrackerId) => {
   );
 };
 
-// Team Assignment / Re-ID are submitted right away: the backend waits for their object_tracker_id run.
-const runDependentPlugins = (objectTrackerId) => {
-  if (!objectTrackerId) return;
+// Pitch filter, Team Assignment and Re-ID are submitted right away: the backend waits for their object_tracker_id
+// run, and the pitch filter also for the calibration run over its calibration_id (plugin_manager._pending_dependency).
+// Team Assignment / Re-ID read the pitch filter's run when there is one, so Team Assignment skips the bystanders.
+const runFilteredPlugins = (objectTrackerId) => {
   if (teamAssignment.value) {
     submitWithObjectTrackerId(teamClusteringParamsObj, "team_clustering", objectTrackerId);
   }
@@ -283,17 +326,44 @@ const runDependentPlugins = (objectTrackerId) => {
   }
 };
 
+const runDependentPlugins = async (objectTrackerId, calibrationAssetId) => {
+  if (!objectTrackerId) return;
+  if (!pitchFilter.value) {
+    runFilteredPlugins(objectTrackerId);
+    return;
+  }
+  const field = (name) => pitchFilterParamsObj.parameters.value.find((p) => p.name === name);
+  field("calibration_id").value = calibrationAssetId;
+  field("play_area").value = playArea.value;
+  const res = await submitWithObjectTrackerId(pitchFilterParamsObj, "pitch_filter", objectTrackerId);
+  const pitchFilterRunId = res?.plugin_run_id;
+  if (!pitchFilterRunId) {
+    // Same as for the tracker below: without the run id the dependent runs can't be pointed at it.
+    if (teamAssignment.value || reIdentification.value) {
+      console.error(
+        "pitch_filter submit response had no plugin_run_id -- skipping Team Assignment/Re-ID",
+        res
+      );
+    }
+    return;
+  }
+  runFilteredPlugins(pitchFilterRunId);
+};
+
 const runPlugins = async () => {
   // The lens profile picked above is saved onto the video first -- the calibration task reads it
   // from there, and it decides which calibration plugin runs.
   const calibrationRunParams = [...dltParameters.value, ...dltOptionalParameters.value];
   if (!(await applyLensProfileSelection(calibrationRunParams, props.videoId))) return;
-  submitPlugin(dltPlugin.value, calibrationRunParams, props.videoId);
+  // Awaited when the pitch filter follows: its wait for the calibration run only sees a run that already exists.
+  const calibrationSubmit = submitPlugin(dltPlugin.value, calibrationRunParams, props.videoId);
+  if (pitchFilter.value) await calibrationSubmit;
 
   if (ballTracking.value) {
     submitObjectTracker(ballTrackerParams);
   }
 
+  const calibrationAssetId = calibrationId.value;
   if (playerTrackingSelection.value === "new") {
     submitObjectTracker(playerTrackerParams).then((res) => {
       const newRunId = res?.plugin_run_id;
@@ -301,18 +371,18 @@ const runPlugins = async () => {
         // Backend didn't hand back a plugin_run_id -- can't tell Team Assignment/Re-ID which
         // run to use, so they're skipped rather than guessed. Logged since this otherwise
         // fails silently in the UI (e.g. an out-of-date backend not returning it yet).
-        if (teamAssignment.value || reIdentification.value) {
+        if (pitchFilter.value || teamAssignment.value || reIdentification.value) {
           console.error(
-            "object_tracker submit response had no plugin_run_id -- skipping Team Assignment/Re-ID",
+            "object_tracker submit response had no plugin_run_id -- skipping Pitch Filter/Team Assignment/Re-ID",
             res
           );
         }
         return;
       }
-      runDependentPlugins(newRunId);
+      runDependentPlugins(newRunId, calibrationAssetId);
     });
   } else {
-    runDependentPlugins(playerTrackingSelection.value);
+    runDependentPlugins(playerTrackingSelection.value, calibrationAssetId);
   }
 
   dialog.value = false;

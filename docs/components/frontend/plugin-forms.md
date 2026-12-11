@@ -7,6 +7,14 @@ How the plugin dialogs build, show and submit parameters. Code: `frontend/src/co
 - `hidden` means "not applicable to the current selection" (e.g. `kpi_computation`'s format-dependent `tracking_data_id` / `object_tracker_run_id` / `calibration_id`, or `object_tracker`'s detector-dependent params). Such entries are dropped from the submission instead of being sent with a stale or empty value, so the backend falls back to its own defaults and conditional logic. `ModalPluginRun`'s required-value check skips them for the same reason.
 - `group` (e.g. `object_tracker`'s `detector_params` / `tracker_params`) bundles parameters into one nested object under that name.
 - `required`: the parameter must have a value before the run can start. The calibration asset is that case: a calibration run without one fails in the backend, while every other field has a usable default.
+- `validate(value)`: the run can't start while it returns false (`ModalPluginRun`), for values that can't be judged by being empty. `pitchFilterParams`' play area uses it (whole pitch, or at least 3 points spanning an area).
+- `expand(value)`: the field stands for other serializer parameters; `submitPlugin` replaces it by what this returns (a list of `{name, value}`, possibly empty). The pitch filter's `play_area` field (`PlayAreaEditor.vue`, `plugins/play_area.js`) becomes `pitch_limiter` + `pitch_limiter_space`, or nothing for the whole pitch.
+
+## Registry and batch dialog
+
+`PLUGINS` (`usePluginParams.js`) has one entry per backend plugin type: its texts (`modal.plugin.<texts>.*`), form factory, icon and the `batch` flag. Everything that names or offers plugins reads it: the run names in the app bar and the status list (`pluginNameKey`), the status list's restart (`PLUGIN_FORMS`, the entries with a form and without `restart: false`), and the gallery's batch dialog (`BATCH_PLUGINS`).
+
+The batch dialog (`ModalPlugin.vue`) lists the `batch` plugins the backend can run (`plugin/available`) and opens `ModalPluginRun.vue` with `videoIds`, which submits one run per video. Only forms that select nothing of one particular video are `batch`: `object_tracker` and the timeline plugins `aggregate_scalar` / `invert_scalar`. Their timeline selects offer the timelines all selected videos have by name (`{ timeline_ids, video_ids }`), and `submitPlugin` narrows that to each video's own ID; for the same reason they can't be pre-filled from a run and have `restart: false`. Forms with a tracker run, calibration asset or position data select read the video open in the analysis view and are started from its cards.
 
 ## Experience modes
 
@@ -14,7 +22,7 @@ How the plugin dialogs build, show and submit parameters. Code: `frontend/src/co
 
 ## object_tracker
 
-`object_tracker` replaced `bytetrack` as the generic detector + tracker plugin. It adds a `tracking_target` (player vs. ball), which restricts the available detectors and, for ball runs, drops the tracker and `tracker_params` entirely, so player and ball always run as two separate `object_tracker` runs (backend results `bboxes` vs. `bboxes_ball`). A player run can also track the ball with a second detector (`ball_detector`: none or `yolox_sn_ball`, `ballDetectorField`), hidden for ball runs. Shared with the batch `ModalPlugin.vue` via `watchObjectTrackerSelection` / `objectTrackerClasses`.
+`object_tracker` replaced `bytetrack` as the generic detector + tracker plugin. It adds a `tracking_target` (player vs. ball), which restricts the available detectors and, for ball runs, drops the tracker and `tracker_params` entirely, so player and ball always run as two separate `object_tracker` runs (backend results `bboxes` vs. `bboxes_ball`). A player run can also track the ball with a second detector (`ball_detector`: none or `yolox_sn_ball`, `ballDetectorField`), hidden for ball runs. The batch dialog uses the same form (`objectTrackerParams`).
 
 The presets (backend `serializers/object_tracker.py`): the YOLOX person detectors and the COCO models are generic; the `*_sn_*` models are SoccerNet fine-tunes with one class each (player or ball, the ball ones partly tiled with SAHI), so each is offered only for its own `tracking_target`.
 
@@ -46,6 +54,4 @@ There is no method picker between the two calibration plugins: which one runs fo
 
 ## Open TODOs
 
-- `ModalPlugin.vue`: a dedicated view for all calibration plugins.
 - `ModalTimelineVisualization.vue`: visualization options for timeline types other than `SCALAR` (only line and colour charts exist).
-- `ModalTimelineSegmentAnnotate.vue`, after `annotateSegments` and before the dialog closes: an unspecified follow-up (a refresh or user feedback?). Clarify or drop.

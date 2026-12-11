@@ -47,10 +47,10 @@ export const useExportStore = defineStore("export", () => {
         const res = await axios.post(`${config.API_LOCATION}/video/export`, formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        if (res.data.status === "ok") {
-          exportTimelineData(res.data, videoId);
-        }
+        exportTimelineData(res.data, videoId);
       }
+    } catch (error) {
+      console.error("Failed to export:", error);
     } finally {
       isLoading.value = false;
     }

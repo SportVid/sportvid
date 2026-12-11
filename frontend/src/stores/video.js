@@ -13,8 +13,6 @@ import { usePluginRunStore } from "./plugin_run";
 import { usePluginRunResultStore } from "./plugin_run_result";
 import { useShortcutStore } from "./shortcut";
 import { useAnnotationShortcutStore } from "./annotation_shortcut";
-import { useClusterTimelineItemStore } from "./cluster_timeline_item";
-import { useShotStore } from "./shot";
 
 export const useVideoStore = defineStore("video", () => {
   const userStore = useUserStore();
@@ -72,7 +70,6 @@ export const useVideoStore = defineStore("video", () => {
     includeAnnotation = true,
     includeAnalyser = true,
     includeShortcut = true,
-    includeClusterTimelineItem = true,
     addResults = true,
   }) => {
     isLoading.value = true;
@@ -88,8 +85,6 @@ export const useVideoStore = defineStore("video", () => {
     const pluginRunResultStore = usePluginRunResultStore();
     const shortcutStore = useShortcutStore();
     const annotationShortcutStore = useAnnotationShortcutStore();
-    const clusterTimelineItemStore = useClusterTimelineItemStore();
-    const shotStore = useShotStore();
 
     playerStore.clearStore();
     promises.push(playerStore.fetchVideo({ videoId }));
@@ -122,17 +117,6 @@ export const useVideoStore = defineStore("video", () => {
       promises.push(...pluginRunPromises);
       await Promise.all(pluginRunPromises);
 
-      // The listing above comes without data. The shot list reads the newest thumbnail run's
-      // images straight from the store (stores/shot.js), so load that run's data here.
-      const thumbnailRun = pluginRunStore
-        .forVideo(videoId)
-        .filter((e) => e.type == "thumbnail" && e.status == "DONE")
-        .sort((a, b) => new Date(b.date) - new Date(a.date))
-        .at(0);
-      if (addResults && thumbnailRun) {
-        promises.push(pluginRunResultStore.forPluginRunWithData(thumbnailRun.id, videoId));
-      }
-
       const timelinePromises = [
         timelineStore.fetchForVideo({ videoId }),
         timelineSegmentStore.fetchForVideo({ videoId }),
@@ -142,18 +126,11 @@ export const useVideoStore = defineStore("video", () => {
       promises.push(...timelinePromises);
     }
 
-    promises.push(shotStore.fetchForVideo({ videoId }));
-
     if (includeShortcut) {
       shortcutStore.clearStore();
       annotationShortcutStore.clearStore();
       promises.push(shortcutStore.fetchForVideo({ videoId }));
       promises.push(annotationShortcutStore.fetchForVideo({ videoId }));
-    }
-
-    if (includeClusterTimelineItem) {
-      clusterTimelineItemStore.clearStore();
-      promises.push(clusterTimelineItemStore.fetchAll(videoId));
     }
 
     return Promise.all(promises).finally(() => {
@@ -179,9 +156,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/video/list`);
-      if (res.data.status === "ok") {
-        replaceStore(res.data.entries);
-      }
+      replaceStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list videos:", error);
     } finally {
       isLoading.value = false;
     }
@@ -198,9 +175,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/video/rename`, params);
-      if (res.data.status === "ok") {
-        renameSuccess.value = true;
-      }
+      renameSuccess.value = true;
+    } catch (error) {
+      console.error("Failed to rename the video:", error);
     } finally {
       isLoading.value = false;
     }
@@ -214,9 +191,9 @@ export const useVideoStore = defineStore("video", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/video/delete`, params);
-      if (res.data.status === "ok") {
-        deleteFromStore([videoId]);
-      }
+      deleteFromStore([videoId]);
+    } catch (error) {
+      console.error("Failed to delete the video:", error);
     } finally {
       isLoading.value = false;
     }

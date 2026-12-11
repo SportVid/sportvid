@@ -6,7 +6,7 @@ Use it when adding or changing a Django API view or route.
 
 - **T1 — one wrapper.** Every view subclasses `ApiView` (`backend/…/backend/utils/api.py`); function views use `@api_function`. The wrapper does the login check (401), parses the JSON body into `request.data` (400 `wrong_request_body`), turns uncaught exceptions into 500 `internal_error`, and gives every error its status code. No inline `is_authenticated` checks, no own `json.loads(request.body)`. A guard test fails for routes that bypass it.
 - **T2 — every ID through `permissions.py`.** Resolve objects with `readable(Model, request.user)` (GET/listing) or `writable(Model, request.user)` (create, change, delete), never `Model.objects.get(id=…)`. A denied object answers like a missing one (404 `not_exist`). A new model needs an `OWNER_PATHS` entry (lookup path to its owner).
-- **T13 — real status codes.** Errors are `{"status": "error", "type": "<snake_case>"}`; use `error_response("<type>")`. A new type gets its status in `ERROR_STATUS`. New views set `legacy_errors = False`; older views still mark some errors with `X-Legacy-Error-Status` for the frontend; don't copy that.
+- **T13 — real status codes.** Errors are `{"status": "error", "type": "<snake_case>"}`; use `error_response("<type>")`. A new type gets its status in `ERROR_STATUS`. An error a view leaves at HTTP 200 still gets its code from the wrapper, but return `error_response` so the code is visible in the view.
 - **T8 — thin views.** Logic beyond a few lines goes into a function outside the view, so it can be tested without HTTP.
 - **T9 — nothing slow in the request.** Work that grows with video length is a Celery task; the view enqueues it and returns an ID ([celery-task.md](celery-task.md)).
 - Routes follow `<resource>/<verb>`; gunicorn is mounted at `/api`.
@@ -30,8 +30,6 @@ Use it when adding or changing a Django API view or route.
 
 
    class VideoNotesUpdate(ApiView):
-       legacy_errors = False
-
        def post(self, request):
            notes = request.data.get("notes")
            if not isinstance(notes, str):
@@ -52,7 +50,7 @@ Use it when adding or changing a Django API view or route.
    path("video/notes/update", views.VideoNotesUpdate.as_view(), name="video_notes_update"),
    ```
 3. **Model change?** See [django-migration.md](django-migration.md).
-4. **Frontend:** call the endpoint from the resource's Pinia store (`frontend/src/stores/<resource>.js`), never from a component (T19). Mind the frontend rule in [plugin-frontend.md](plugin-frontend.md): only trivial frontend edits for now.
+4. **Frontend:** call the endpoint from the resource's Pinia store (`frontend/src/stores/<resource>.js`), never from a component (T19). Errors reject (axios), so the store catches them: a store that fills its own state logs and leaves it unchanged; one that hands the answer to a component returns `res.data`, and `errorBody(error)` (`src/plugins/axios.js`) on failure, so the component checks `status`/`type` either way. Mind the frontend rule in [plugin-frontend.md](plugin-frontend.md): only trivial frontend edits for now.
 5. **Tests:** an endpoint that takes an object ID goes into `ENDPOINTS` in `tests/characterization/authz/endpoints.py`; the authz matrix then checks owner, other user, researcher, admin and anonymous. Add a behaviour test under `tests/api/` ([backend-tests.md](backend-tests.md)).
 6. Restart `backend` ([restart-after-change.md](restart-after-change.md)).
 

@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 
 // Gyroflow lens profiles imported into the backend (management command import_lens_profiles),
@@ -32,9 +32,7 @@ export const useLensProfileStore = defineStore("lens_profile", () => {
   const fetchBrands = async () => {
     try {
       const res = await axios.get(`${config.API_LOCATION}/lens_profile/brands`);
-      if (res.data.status === "ok") {
-        brands.value = res.data.entries;
-      }
+      brands.value = res.data.entries;
       return brands.value;
     } catch (error) {
       console.error("Failed to list lens profile brands:", error);
@@ -51,7 +49,7 @@ export const useLensProfileStore = defineStore("lens_profile", () => {
       const res = await axios.get(`${config.API_LOCATION}/lens_profile/models`, {
         params: { brand },
       });
-      models.value = res.data.status === "ok" ? res.data.entries : [];
+      models.value = res.data.entries;
       return models.value;
     } catch (error) {
       console.error("Failed to list lens profile models:", error);
@@ -75,7 +73,7 @@ export const useLensProfileStore = defineStore("lens_profile", () => {
       if (videoId) params.video_id = videoId;
       if (compatibleOnly) params.compatible_only = true;
       const res = await axios.get(`${config.API_LOCATION}/lens_profile/list`, { params });
-      profiles.value = res.data.status === "ok" ? res.data.entries : [];
+      profiles.value = res.data.entries;
       for (const entry of profiles.value) {
         byId.value[entry.id] = entry;
       }
@@ -95,7 +93,6 @@ export const useLensProfileStore = defineStore("lens_profile", () => {
       const params = { id };
       if (videoId) params.video_id = videoId;
       const res = await axios.get(`${config.API_LOCATION}/lens_profile/get`, { params });
-      if (res.data.status !== "ok") return null;
       byId.value[res.data.entry.id] = res.data.entry;
       return res.data.entry;
     } catch (error) {
@@ -120,7 +117,7 @@ export const useLensProfileStore = defineStore("lens_profile", () => {
       return res.data;
     } catch (error) {
       console.error("Failed to set the video's lens profile:", error);
-      return { status: "error" };
+      return errorBody(error);
     } finally {
       isLoading.value = false;
     }
