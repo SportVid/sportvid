@@ -696,12 +696,12 @@
         </v-list>
       </v-menu>
 
-      <!-- Where the camera stands and what it sees, in a view of its own (only with a camera pose,
-           i.e. a calibration with a lens) -->
+      <!-- Where the camera stands and what it sees, in a view of its own: only shown with a camera
+           pose, i.e. once a calibration with a lens has run for the selected asset -->
       <v-btn
+        v-if="calibrationAssetStore.cameraPose"
         size="small"
         prepend-icon="mdi-cctv"
-        :disabled="!calibrationAssetStore.cameraPose"
         @click="showModalCameraView = true"
       >
         {{ $t("calibration_asset.camera_view.button") }}
@@ -709,26 +709,6 @@
       <ModalCameraView v-if="showModalCameraView" v-model="showModalCameraView" />
 
       <AnnotationQualityMeter />
-
-      <!-- Unsaved edits are kept in the browser (a draft per video) until saved and come back
-           when the editor is opened again: says so, and offers to drop them. -->
-      <div
-        v-if="calibrationAssetStore.isAssetEdited"
-        class="text-caption text-medium-emphasis d-flex align-center mx-2"
-        :title="$t('calibration_asset.draft.unsaved_hint')"
-      >
-        <v-icon size="small" class="mr-1">mdi-content-save-alert-outline</v-icon>
-        {{ $t("calibration_asset.draft.unsaved") }}
-        <v-btn
-          size="x-small"
-          variant="text"
-          class="ml-1"
-          :title="$t('calibration_asset.draft.discard_hint')"
-          @click="calibrationAssetStore.discardDraft()"
-        >
-          {{ $t("calibration_asset.draft.discard") }}
-        </v-btn>
-      </div>
 
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
         <div class="text-caption coords-live">

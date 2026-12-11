@@ -1369,7 +1369,6 @@
         "segment": "segments"
       },
       "required": "{current} / {required} set (at least {required} {type} required).",
-      "placement_hint": "Spread the points over the whole image and don't place them all on one line; the more points, the more accurate the calibration.",
       "create": {
         "title": "Create Calibration Asset",
         "sport": "Select sport",

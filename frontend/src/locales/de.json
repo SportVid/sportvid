@@ -1316,7 +1316,6 @@
         "segment": "Segmente"
       },
       "required": "{current} / {required} gesetzt (mindestens {required} {type} erforderlich).",
-      "placement_hint": "Verteilen Sie die Punkte über das ganze Bild und setzen Sie sie nicht alle auf eine Linie; je mehr Punkte, desto genauer die Kalibrierung.",
       "create": {
         "title": "Kalibrierungs-Asset erstellen",
         "sport": "Sportart auswählen",

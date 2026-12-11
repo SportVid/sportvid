@@ -2035,7 +2035,6 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/create`, params);
         calibrationAssetSaveSuccess.value = true;
         isAssetEdited.value = false;
-        clearDraft();
         loadCalibrationAssetsList();
       } catch (error) {
         console.error("Failed to create the calibration asset:", error);
@@ -2058,7 +2057,6 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/update`, params);
         calibrationAssetUpdateSuccess.value = true;
         isAssetEdited.value = false;
-        clearDraft();
         loadCalibrationAssetsList();
       } catch (error) {
         console.error("Failed to update the calibration asset:", error);
@@ -2073,7 +2071,6 @@ export const useCalibrationAssetStore = defineStore(
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/delete`, params);
         calibrationAssetDeleteSuccess.value = true;
-        if (storedDraft.value?.assetId === id) clearDraft();
         loadCalibrationAssetsList();
       } catch (error) {
         console.error("Failed to delete the calibration asset:", error);
