@@ -4,14 +4,12 @@ import axios from "../plugins/axios";
 import config from "../../app.config";
 import { useTopViewStore } from "./top_view";
 import { usePlayerStore } from "@/stores/player";
-import { useUserStore } from "@/stores/user";
 
 export const useCalibrationAssetStore = defineStore(
   "calibration_asset",
   () => {
     const topViewStore = useTopViewStore();
     const playerStore = usePlayerStore();
-    const userStore = useUserStore();
 
     const isLoading = ref(false);
     const calibrationMode = ref(false);
@@ -1900,11 +1898,9 @@ export const useCalibrationAssetStore = defineStore(
     const calibrationAssetSaveSuccess = ref(false);
     const calibrationAssetUpdateSuccess = ref(false);
     const calibrationAssetDeleteSuccess = ref(false);
-    // "Create calibration" is the way back into an asset that was never saved, so unsaved work on this
-    // video is restored here instead of the empty template (Discard in the editor drops it).
+    // Always starts from the empty template: unsaved work only outlives a reload of the tab (the
+    // sessionStorage copy below), never a new asset or another video.
     const createCalibrationAsset = ({ sport, objectType }) => {
-      flushDraft();
-      if (restoreDraft()) return;
       calibrationAssetType.value = objectType;
       topViewStore.onSportChange(sport);
       calibrationSport.value = topViewStore.currentSport.key;
@@ -2012,7 +2008,6 @@ export const useCalibrationAssetStore = defineStore(
       });
 
     const loadCalibrationAsset = (id) => {
-      flushDraft();
       const calibrationAsset = calibrationAssetsList.value.find((asset) => asset.id === id);
       if (calibrationAsset) {
         calibrationAssetType.value = calibrationAsset.object_type;
@@ -2087,156 +2082,31 @@ export const useCalibrationAssetStore = defineStore(
       }
     };
 
-    // Unsaved annotation work, kept in the browser until it is saved: one draft per user and video in
-    // localStorage, so it survives a closed tab, a crash or leaving the video. (The session copy of the
-    // store below only survives a reload of the same tab.) Written shortly after every edit and when
-    // the page goes away; removed once the asset is saved, updated or deleted, or the user discards it.
-    // It is offered for restoring, not applied silently: the user may have meant to start over.
-    const DRAFT_VERSION = 1;
-    const draftKey = () =>
-      playerStore.videoId
-        ? `calibration-draft:${userStore.userId ?? "anonymous"}:${playerStore.videoId}`
-        : null;
-    const readDraft = () => {
-      const key = draftKey();
-      if (!key) return null;
-      try {
-        const draft = JSON.parse(localStorage.getItem(key));
-        return draft?.version === DRAFT_VERSION && Array.isArray(draft.objects) ? draft : null;
-      } catch (error) {
-        return null; // not JSON: nothing to restore
+    // Leaving the editor with unsaved edits (Exit, another page or video) asks first. Whoever leaves
+    // calls requestLeave with what leaving means; with unsaved edits it is parked in pendingLeave,
+    // which opens the confirm dialog in CalibrationAsset.vue, else it runs at once.
+    const pendingLeave = ref(null);
+    const needsLeaveConfirm = () => calibrationMode.value && isAssetEdited.value;
+    const requestLeave = (leave) => {
+      if (needsLeaveConfirm()) {
+        pendingLeave.value = leave;
+        return false;
       }
-    };
-    // the draft of this video, as the editor offers it ({savedAt, assetId, assetName, pointCount, ...})
-    const storedDraft = ref(null);
-    const refreshStoredDraft = () => {
-      storedDraft.value = readDraft();
-    };
-    // the key is taken when the edit is made: by the time the timer fires, the player may show another video
-    let draftTimer = null;
-    let draftTimerKey = null;
-    const writeDraft = (key = draftKey()) => {
-      clearTimeout(draftTimer);
-      draftTimer = null;
-      if (!key || !isAssetEdited.value || !calibrationAssetObjects.value.length) return;
-      const asset = Object.values(calibrationAssetsList.value ?? {}).find(
-        (a) => a.id === calibrationAssetId.value
-      );
-      const draft = {
-        version: DRAFT_VERSION,
-        savedAt: Date.now(),
-        assetId: calibrationAssetId.value,
-        assetName: asset?.name ?? null,
-        sport: calibrationSport.value,
-        objectType: calibrationAssetType.value,
-        objects: calibrationAssetObjects.value.map((o) => ({
-          id: o.id,
-          name: o.name,
-          compAreaCoordsRel: o.compAreaCoordsRel,
-        })),
-        frames: frameAnnotations.value,
-        pointCount: placedObjectCount.value,
-        frameCount: annotatedFrames.value.length,
-      };
-      try {
-        localStorage.setItem(key, JSON.stringify(draft));
-        if (key === draftKey()) storedDraft.value = draft;
-      } catch (error) {
-        console.error("Failed to keep the unsaved annotation in the browser:", error);
-      }
-    };
-    const clearDraft = () => {
-      clearTimeout(draftTimer);
-      draftTimer = null;
-      const key = draftKey();
-      if (key) localStorage.removeItem(key);
-      storedDraft.value = null;
-    };
-    watch(
-      [
-        frameAnnotations,
-        () => calibrationAssetObjects.value.map((o) => [o.id, o.name, o.compAreaCoordsRel]),
-        isAssetEdited,
-      ],
-      () => {
-        if (!isAssetEdited.value || !calibrationAssetObjects.value.length) return;
-        clearTimeout(draftTimer);
-        draftTimerKey = draftKey();
-        draftTimer = setTimeout(() => writeDraft(draftTimerKey), 500);
-      },
-      { deep: true }
-    );
-    // Writes an edit still waiting for the timer now. Called before anything empties or replaces the
-    // editor (leaving the video, a new or loaded asset), which would otherwise make the timer find
-    // nothing edited and drop the last clicks.
-    const flushDraft = () => {
-      if (draftTimer) writeDraft(draftTimerKey);
-    };
-    // a reload or a closed tab must not lose the last click still waiting for the timer
-    if (typeof window !== "undefined") {
-      window.addEventListener("pagehide", flushDraft);
-    }
-    watch([() => playerStore.videoId, () => userStore.userId, calibrationMode], refreshStoredDraft, {
-      immediate: true,
-    });
-    // Puts the draft back into the editor, at once (the create flow opens the editor only if it has
-    // objects when its dialog closes). Its asset is updated on the next save if it still exists, else
-    // the draft becomes a new asset: checked against the asset list, fetched afterwards if needed.
-    const restoreDraft = () => {
-      const draft = readDraft();
-      if (!draft) return false;
-      const hasAsset = () =>
-        Object.values(calibrationAssetsList.value ?? {}).some((a) => a.id === draft.assetId);
-      calibrationAssetType.value = draft.objectType;
-      topViewStore.onSportChange(draft.sport);
-      calibrationSport.value = topViewStore.currentSport.key;
-      calibrationAssetObjects.value = draft.objects.map((o) => ({
-        ...o,
-        active: false,
-        videoCoordsRel: emptyCoords(o),
-      }));
-      frameAnnotations.value = draft.frames ?? {};
-      activeFrameKey.value = frameKey(playerStore.currentTime);
-      applyFrameToObjects();
-      calibrationAssetId.value = draft.assetId;
-      calibrationMatrixPersisted.value = [];
-      isAssetEdited.value = true;
-      if (draft.assetId !== null && !hasAsset()) {
-        loadCalibrationAssetsList().then(() => {
-          if (calibrationAssetId.value === draft.assetId && !hasAsset()) calibrationAssetId.value = null;
-        });
-      }
+      leave();
       return true;
     };
-    // Restored without asking: opening the editor of a video with an empty editor brings its unsaved
-    // work back (the editor offers Discard). A reload keeps the session copy instead, which is newer.
-    watch(
-      [calibrationMode, () => calibrationAssetObjects.value.length, storedDraft],
-      () => {
-        if (calibrationMode.value && !calibrationAssetObjects.value.length && storedDraft.value) {
-          restoreDraft();
-        }
-      },
-      { immediate: true }
-    );
-    // Drops the unsaved work: back to the saved asset if there is one, else to the asset menu.
-    const discardDraft = () => {
-      const id = calibrationAssetId.value;
-      clearDraft();
-      isAssetEdited.value = false;
-      if (id !== null && Object.values(calibrationAssetsList.value ?? {}).some((a) => a.id === id)) {
-        loadCalibrationAsset(id);
-      } else {
-        calibrationAssetObjects.value = [];
-        frameAnnotations.value = {};
-        activeFrameKey.value = UNKNOWN_FRAME;
-        calibrationAssetId.value = null;
-        calibrationMatrixPersisted.value = [];
-      }
+    // "Leave without saving": the unsaved work is dropped, then the parked leave runs.
+    const confirmLeave = () => {
+      const leave = pendingLeave.value;
+      pendingLeave.value = null;
+      resetCalibrationAsset();
+      leave?.();
+    };
+    const cancelLeave = () => {
+      pendingLeave.value = null;
     };
 
     const resetCalibrationAsset = () => {
-      flushDraft();
       calibrationMode.value = false;
       calibrationAssetObjects.value = [];
       frameAnnotations.value = {};
@@ -2429,15 +2299,20 @@ export const useCalibrationAssetStore = defineStore(
       calibrationMode,
       calibrationSport,
       resetCalibrationAsset,
+      pendingLeave,
+      needsLeaveConfirm,
+      requestLeave,
+      confirmLeave,
+      cancelLeave,
       calibrationAssetSaveSuccess,
       calibrationAssetUpdateSuccess,
       calibrationAssetDeleteSuccess,
       annotatedFrames,
+      // returned so the persist plugin keeps it over a reload (it only stores what the store returns)
+      frameAnnotations,
       activeFrameKey,
       placedPointCount,
       placedObjectCount,
-      storedDraft,
-      discardDraft,
       annotationQuality,
       minPlacedObjects: MIN_PLACED_OBJECTS,
       goToFrame,

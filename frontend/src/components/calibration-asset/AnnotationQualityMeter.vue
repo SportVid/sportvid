@@ -68,6 +68,9 @@ const color = computed(() => COLORS[quality.value?.level ?? 0]);
   flex-direction: column;
   align-items: center;
   margin: 0 8px;
+  /* level with the marker buttons next to it */
+  position: relative;
+  top: 2px;
   cursor: default;
 }
 .segments {

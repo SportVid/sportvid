@@ -272,12 +272,6 @@
         "spread": "die Punkte über mehr vom Bild verteilen (mindestens {spread} % des Bildes), auch nahe den Rändern und nah an der Kamera"
       },
       "top": "Genug Punkte, gut verteilt: Objektiv und Spielfeld sollten gut bestimmt sein."
-    },
-    "draft": {
-      "discard": "Verwerfen",
-      "unsaved": "Ungespeichert, im Browser gesichert",
-      "unsaved_hint": "Ihre Änderungen bleiben in diesem Browser erhalten, bis Sie das Asset speichern: Verlassen des Videos, Neuladen oder ein geschlossener Tab verliert sie nicht, und sie kommen zurück, wenn Sie den Kalibrierungs-Editor dieses Videos wieder öffnen. Speichern Sie das Asset, um sie dauerhaft zu sichern und für eine Kalibrierung zu nutzen.",
-      "discard_hint": "Verwirft die ungespeicherten Änderungen: zurück zum gespeicherten Asset bzw. zum Asset-Menü bei einem neuen."
     }
   },
   "position_data": {
@@ -1339,6 +1333,11 @@
       "update": {
         "title": "Kalibrierungs-Asset aktualisieren",
         "success": "Kalibrierungs-Asset erfolgreich aktualisiert"
+      },
+      "leave": {
+        "title": "Ungespeicherte Änderungen",
+        "text": "Das Kalibrierungs-Asset hat noch nicht gespeicherte Änderungen. Vor dem Verlassen speichern oder verlassen und verwerfen?",
+        "discard": "Ohne Speichern verlassen"
       },
       "delete": {
         "success": "Kalibrierungs-Asset erfolgreich gelöscht"

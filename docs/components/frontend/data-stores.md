@@ -52,14 +52,11 @@ The backend pools every frame's clicks into one homography fit, so the gain of s
 
 Frame keys are the player's time in whole milliseconds, as a string. `UNKNOWN_FRAME` holds the clicks of assets saved before the time was recorded; there is no frame to jump back to.
 
-## Calibration drafts
+## Unsaved calibration work
 
-Unsaved annotation work is kept at two levels in `stores/calibration_asset.js`:
+Unsaved annotation work lives only in `stores/calibration_asset.js`, which is sessionStorage-persisted (objects, `frameAnnotations`, active frame, asset id, `isAssetEdited`, calibration mode): a reload of the same tab carries on where it was, nothing else keeps it. "Create calibration" always starts from the empty template, and leaving the video clears the store (`resetCalibrationAsset` on unmount). Every persisted key must also be returned from the store, or the persist plugin silently skips it.
 
-- the store itself is sessionStorage-persisted (objects, frames, asset id, `isAssetEdited`, calibration mode), so a reload of the same tab carries on where it was;
-- a draft per user and video in localStorage (`calibration-draft:<user id>:<video id>`: objects, frames, asset id and name, counts, time). It survives a closed tab, a crash and leaving the video (`resetCalibrationAsset` on unmount clears the store, not the draft). It is written 0.5 s after every edit (`isAssetEdited`); an edit still waiting for the timer is written at once (`flushDraft`) on `pagehide` and before anything empties or replaces the editor (`resetCalibrationAsset`, `createCalibrationAsset`, `loadCalibrationAsset`). The key is taken when the edit is made, so a draft never lands on another video.
-
-The draft is removed when the asset is saved or updated, when its asset is deleted, or when the user discards it. It is restored without asking (`restoreDraft`): "Create calibration" (the only way back into an asset that was never saved) puts the video's draft into the editor instead of the empty template, with the draft's own sport and object type; so does calibration mode opened on the video with an empty editor. After a reload the session copy is still there and wins, being newer. A restored draft updates its asset on the next save if the asset still exists, else it is saved as a new one. The editor marks unsaved work ("Unsaved, kept in this browser") and offers Discard (`discardDraft`): back to the saved asset, or to the asset menu for a new one, from where "Create calibration" then starts empty. One draft per video: loading another asset of the video ("Select calibration") keeps the draft only until its first edit, which replaces it.
+While there are unsaved edits (`isAssetEdited`), the asset menu button and its Save/Update entries carry a `*`, and leaving the editor asks first: Exit calls `requestLeave`, `AnalysisView.vue`'s route guards (another page or video) park the navigation in `pendingLeave`, and `ModalCalibrationAssetLeave.vue` offers Cancel, "Leave without saving" (`confirmLeave`: reset, then the parked leave) or Save (opens Save/Update and stays). A reload or a closed tab does not ask.
 
 The annotation-quality meter (`AnnotationQualityMeter.vue`, [backend/calibration.md](../backend/calibration.md#annotation-quality)) is fed from the same unsaved state, debounced (0.3 s).
 

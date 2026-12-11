@@ -325,12 +325,6 @@
         "spread": "spread the points over more of the image (at least {spread} % of the frame), including near the edges and close to the camera"
       },
       "top": "Enough points, well spread: the lens and the pitch should be pinned down well."
-    },
-    "draft": {
-      "discard": "Discard",
-      "unsaved": "Unsaved, kept in this browser",
-      "unsaved_hint": "Your changes are kept in this browser until you save the asset: leaving the video, a reload or a closed tab does not lose them, and they come back when you open the calibration editor of this video again. Save the asset to keep them for good and to use them in a calibration.",
-      "discard_hint": "Drops the unsaved changes: back to the saved asset, or to the asset menu for a new one."
     }
   },
   "position_data": {
@@ -1392,6 +1386,11 @@
       "update": {
         "title": "Update Calibration Asset",
         "success": "Calibration Asset successfully updated"
+      },
+      "leave": {
+        "title": "Unsaved changes",
+        "text": "The calibration asset has changes that are not saved yet. Save them before leaving, or leave and drop them?",
+        "discard": "Leave without saving"
       },
       "delete": {
         "success": "Calibration Asset successfully deleted"
