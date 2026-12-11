@@ -242,6 +242,24 @@
                 </tab-window-icon>
               </v-list-item-title>
             </v-list-item>
+            <!-- the applied pitch filter's play area limits view and KPIs (stores/top_view.js limitToPlayArea) -->
+            <v-list-item
+              class="menu-item"
+              :disabled="!topViewStore.activePlayArea"
+              @click="topViewStore.limitToPlayArea = !topViewStore.limitToPlayArea"
+            >
+              <v-list-item-title class="d-flex justify-space-between">
+                {{ $t("position_data.display_settings.limit_to_play_area") }}
+                <tab-window-icon
+                  :class="{
+                    'text-disabled': !topViewStore.limitedPlayArea,
+                    'text-red': !!topViewStore.limitedPlayArea,
+                  }"
+                >
+                  mdi-check
+                </tab-window-icon>
+              </v-list-item-title>
+            </v-list-item>
 
             <v-divider />
 
@@ -326,10 +344,20 @@
                   v-for="(areaData, areaSize) in topViewStore.currentSport.areas"
                   :key="areaSize"
                   class="menu-item"
-                  @click="topViewStore.onSportChange(topViewStore.currentSport.title, areaSize)"
+                  @click="topViewStore.selectAreaSize(areaSize)"
                 >
                   <v-list-item-title class="my-0">
                     {{ areaData.title }}
+                  </v-list-item-title>
+                </v-list-item>
+                <!-- the play area of the applied pitch filter, on the smallest preset that holds it -->
+                <v-list-item
+                  v-if="topViewStore.activePlayArea"
+                  class="menu-item"
+                  @click="topViewStore.selectPlayArea()"
+                >
+                  <v-list-item-title class="my-0">
+                    {{ $t("position_data.display_settings.play_area") }}
                   </v-list-item-title>
                 </v-list-item>
               </v-list>
@@ -599,6 +627,7 @@ import { getTimecode } from "@/plugins/time";
 import { toRgb } from "@/plugins/helpers";
 import { Delaunay } from "d3-delaunay";
 import { getSportZonePolygons, getSportFieldLines, BASKETBALL_ZONES } from "@/plugins/sport_zones";
+import { convexHull, clipPolygonByConvex, drawPlayAreaMask } from "@/plugins/play_area";
 import PositionDataMenu from "@/components/position-data/PositionDataMenu.vue";
 import ModalPositionDataSelect from "@/components/position-data/ModalPositionDataSelect.vue";
 import ModalPositionDataUpload from "@/components/position-data/ModalPositionDataUpload.vue";
@@ -1125,12 +1154,30 @@ function drawCanvas(offscreenCanvas = null, offscreenScale = 1) {
     };
   };
 
+  // The pitch filter's play area (stores/top_view.js limitedPlayArea): everything outside it is
+  // dimmed, and space control / effective playing space are cut to it.
+  const playArea = topViewStore.limitedPlayArea;
+  const playAreaPx = playArea
+    ? convexHull(
+        playArea.map((p) => {
+          const { px, py } = toPixel(p.x, p.y);
+          return { x: px, y: py };
+        })
+      )
+    : null;
+  const clipToPlayArea = (points) =>
+    playAreaPx ? clipPolygonByConvex(points, playAreaPx) : points;
+  drawPlayAreaMask(ctx, playAreaPx, w, h);
+
   // Draw voronoi cells
   if (topViewStore.showSpaceControl) {
     const cells = voronoiForCurrentFrame.value;
     for (const cell of cells) {
-      const poly = cell.polygon;
-      if (!poly || poly.length < 3) continue;
+      const poly = clipToPlayArea(cell.polygon?.map(([x, y]) => ({ x, y })) ?? []).map((p) => [
+        p.x,
+        p.y,
+      ]);
+      if (poly.length < 3) continue;
       ctx.beginPath();
       ctx.moveTo(poly[0][0], poly[0][1]);
       for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
@@ -1148,11 +1195,13 @@ function drawCanvas(offscreenCanvas = null, offscreenScale = 1) {
   // Draw convex hulls
   if (topViewStore.showEffectivePlayingSpace) {
     const hulls = convexHullForCurrentFrame.value;
-    for (const [team, hull] of Object.entries(hulls)) {
-      if (!hull || hull.length < 2) continue;
+    for (const [team, teamHull] of Object.entries(hulls)) {
+      if (!teamHull || teamHull.length < 2) continue;
+      const hull = clipToPlayArea(teamHull.map((p) => ({ x: p.left, y: p.top })));
+      if (hull.length < 2) continue;
       ctx.beginPath();
-      ctx.moveTo(hull[0].left, hull[0].top);
-      for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i].left, hull[i].top);
+      ctx.moveTo(hull[0].x, hull[0].y);
+      for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i].x, hull[i].y);
       ctx.closePath();
       const color = visualizationStore.getTeamColor(Number(team));
       ctx.globalAlpha = 0.4;
@@ -1384,6 +1433,7 @@ watch(
     () => topViewSize.value.width,
     () => topViewSize.value.height,
     () => topViewStore.currentAreaSize,
+    () => topViewStore.limitedPlayArea,
     () => topViewStore.gridLongitudinal,
     () => topViewStore.gridTransverse,
     () => topViewStore.mirrorXY,

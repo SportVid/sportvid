@@ -7,6 +7,7 @@ import { usePlayerStore } from "@/stores/player";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
 import { usePluginRunStore } from "@/stores/plugin_run";
 import { fromPosDataObject } from "../plugins/compact_posdata";
+import { playAreaFromPitchPoints, smallestAreaHolding } from "@/plugins/play_area";
 
 // Index of the plugin run a merged tracklet was loaded from (team_id can't tell once edited); in-memory only.
 export const BBOX_SOURCE_RUN_IDX = 10;
@@ -227,6 +228,9 @@ export const useTopViewStore = defineStore(
       });
     };
 
+    // Area size picked in the display settings or the position data dialog.
+    const selectAreaSize = (areaSize) => onSportChange(currentSport.value.title, areaSize);
+
     const setSportFromVideo = (sportKey, areaSize) => {
       const sport = sports.value.find((s) => s.key === sportKey);
       if (!sport) return;
@@ -346,6 +350,47 @@ export const useTopViewStore = defineStore(
     const reidRunId = ref(null);
     // pitch_filter run applied on top (mergePitchFilter); browser-only like the ReID merge, so redone on reload.
     const pitchFilterRunId = ref(null);
+
+    // Play area of the applied pitch_filter run (plugins/play_area.js, position-data coordinates); null without a
+    // filter or for one on the whole pitch. Tied to pitchFilterRunId, so every reset of that clears it too.
+    const _playArea = shallowRef({ runId: null, polygon: null });
+    const activePlayArea = computed(() =>
+      pitchFilterRunId.value && _playArea.value.runId === pitchFilterRunId.value
+        ? _playArea.value.polygon
+        : null
+    );
+    // On by default: with such a filter applied, the analysis view counts and shows only its play area, on every
+    // area size (outside dimmed, space control and effective playing space cut to it, KPI zones and heatmap points
+    // limited to it). Switched off in the display settings or the KPI zone picker; without a play area it does
+    // nothing. Persisted.
+    const limitToPlayArea = ref(true);
+    // The filter run limitToPlayArea was last set for: another one switches it back on, the same one merged again
+    // after a reload keeps the user's choice. Persisted.
+    const limitToPlayAreaRunId = ref(null);
+    const limitedPlayArea = computed(() => (limitToPlayArea.value ? activePlayArea.value : null));
+
+    // Area size "play area": zooms to the smallest preset that holds it.
+    const selectPlayArea = () => {
+      if (!activePlayArea.value) return;
+      onSportChange(
+        currentSport.value.title,
+        smallestAreaHolding(currentSport.value.areas, activePlayArea.value)
+      );
+    };
+
+    // The run's play area: from its result's meta_data (tasks/pitch_filter.py), else (runs from before that) from
+    // pitch_limiter clicked on the pitch model; video clicks of such runs can't be mapped here, so no play area.
+    function _playAreaOf(metaData, parameters) {
+      let meta = {};
+      try {
+        meta = metaData ? JSON.parse(metaData) : {};
+      } catch {
+        meta = {};
+      }
+      if ("play_area" in meta) return playAreaFromPitchPoints(meta.play_area);
+      if ((parameters?.pitch_limiter_space ?? "pitch") !== "pitch") return null;
+      return playAreaFromPitchPoints(parameters?.pitch_limiter);
+    }
 
     // Foot points projected onto the pitch by the backend (calibration_assets/project: homography + lens), by
     // "x,y" of the video point. Box positions never change client-side (edits and merges only touch ids/teams,
@@ -653,6 +698,14 @@ export const useTopViewStore = defineStore(
       // loaded yet after a reload): treated as "bystander", which drops nothing.
       const filterRun = pluginRunStore.state.pluginRuns?.[pitchFilterPluginRunId];
       const removes = filterRun?.parameters?.action === "remove";
+      _playArea.value = {
+        runId: pitchFilterPluginRunId,
+        polygon: _playAreaOf(filterResult.data.meta_data, filterRun?.parameters),
+      };
+      if (limitToPlayAreaRunId.value !== pitchFilterPluginRunId) {
+        limitToPlayAreaRunId.value = pitchFilterPluginRunId;
+        limitToPlayArea.value = true;
+      }
 
       const playerRaw = bboxesStore.bboxDataActive ? JSON.parse(bboxesStore.bboxDataActive) : {};
       for (const [frameTime, boxes] of Object.entries(playerRaw)) {
@@ -996,6 +1049,12 @@ export const useTopViewStore = defineStore(
       onSportChange,
       setSportFromVideo,
       currentAreaSize,
+      selectAreaSize,
+      activePlayArea,
+      limitToPlayArea,
+      limitToPlayAreaRunId,
+      limitedPlayArea,
+      selectPlayArea,
       showItems,
       showSpaceControl,
       viewSpaceControl,
@@ -1056,6 +1115,8 @@ export const useTopViewStore = defineStore(
       pick: [
         "currentSport",
         "currentAreaSize",
+        "limitToPlayArea",
+        "limitToPlayAreaRunId",
         "showSportZones",
         "gridLongitudinal",
         "gridTransverse",

@@ -12,6 +12,18 @@
           {{ $t("visualization.kpi.zone_selection.clear") }}
         </v-btn>
       </div>
+      <!-- the pitch filter's play area: zones cut by it count only their part inside; off without a filter -->
+      <div class="d-flex justify-center mb-2">
+        <v-switch
+          :model-value="!!playArea && limitToPlayArea"
+          :disabled="!playArea"
+          :label="$t('position_data.display_settings.limit_to_play_area')"
+          color="primary"
+          density="compact"
+          hide-details
+          @update:model-value="emit('update:limitToPlayArea', !!$event)"
+        />
+      </div>
 
       <!-- Handball: football-style grid with row/col band buttons -->
       <template v-if="isHandball">
@@ -22,9 +34,9 @@
               v-for="(band, i) in HB_ROW_BANDS"
               :key="i"
               class="zone-band-btn"
-              :class="{ 'zone-band-active': isHbRowBandSelected(band.zoneIds) }"
-              :style="{ height: (band.y1 - band.y0) * am.height + 'px' }"
-              @click="toggleHbRowBand(band.zoneIds)"
+              :class="{ 'zone-band-active': isHbRowBandSelected(dataBand(HB_ROW_BANDS, i).zoneIds) }"
+              :style="bandStyle('y', band.y0, band.y1)"
+              @click="toggleHbRowBand(dataBand(HB_ROW_BANDS, i).zoneIds)"
             />
           </div>
           <!-- [0,1] pitch image + canvas -->
@@ -46,9 +58,14 @@
               v-for="(band, j) in HB_COL_BANDS"
               :key="j"
               class="zone-band-btn"
-              :class="{ 'zone-band-active': isHbColBandSelected(band.half, band.zoneIds) }"
-              :style="{ width: (band.x1 - band.x0) * am.width + 'px' }"
-              @click="toggleHbColBand(band.half, band.zoneIds)"
+              :class="{
+                'zone-band-active': isHbColBandSelected(
+                  dataBand(HB_COL_BANDS, j).half,
+                  dataBand(HB_COL_BANDS, j).zoneIds
+                ),
+              }"
+              :style="bandStyle('x', band.x0, band.x1)"
+              @click="toggleHbColBand(dataBand(HB_COL_BANDS, j).half, dataBand(HB_COL_BANDS, j).zoneIds)"
             />
           </div>
         </div>
@@ -63,9 +80,9 @@
               v-for="(band, i) in BB_ROW_BANDS"
               :key="i"
               class="zone-band-btn"
-              :class="{ 'zone-band-active': isBbRowBandSelected(band.zoneIds) }"
-              :style="{ height: (band.y1 - band.y0) * am.height + 'px' }"
-              @click="toggleBbRowBand(band.zoneIds)"
+              :class="{ 'zone-band-active': isBbRowBandSelected(dataBand(BB_ROW_BANDS, i).zoneIds) }"
+              :style="bandStyle('y', band.y0, band.y1)"
+              @click="toggleBbRowBand(dataBand(BB_ROW_BANDS, i).zoneIds)"
             />
           </div>
           <!-- pitch image + canvas -->
@@ -87,9 +104,14 @@
               v-for="(band, j) in BB_COL_BANDS"
               :key="j"
               class="zone-band-btn"
-              :class="{ 'zone-band-active': isBbColBandSelected(band.half, band.zoneIds) }"
-              :style="{ width: (band.x1 - band.x0) * am.width + 'px' }"
-              @click="toggleBbColBand(band.half, band.zoneIds)"
+              :class="{
+                'zone-band-active': isBbColBandSelected(
+                  dataBand(BB_COL_BANDS, j).half,
+                  dataBand(BB_COL_BANDS, j).zoneIds
+                ),
+              }"
+              :style="bandStyle('x', band.x0, band.x1)"
+              @click="toggleBbColBand(dataBand(BB_COL_BANDS, j).half, dataBand(BB_COL_BANDS, j).zoneIds)"
             />
           </div>
         </div>
@@ -108,7 +130,7 @@
               :key="j"
               class="zone-band-btn"
               :class="{ 'zone-band-active': isColBandSelected(band.cols) }"
-              :style="{ width: (band.x1 - band.x0) * am.width + 'px' }"
+              :style="bandStyle('x', band.x0, band.x1)"
               @click="toggleColBand(band.cols)"
             />
           </div>
@@ -123,7 +145,7 @@
               :key="i"
               class="zone-band-btn"
               :class="{ 'zone-band-active': isRowBandSelected(band.rows) }"
-              :style="{ height: (band.y1 - band.y0) * am.height + 'px' }"
+              :style="bandStyle('y', band.y0, band.y1)"
               @click="toggleRowBand(band.rows)"
             />
           </div>
@@ -147,7 +169,7 @@
               :key="i"
               class="zone-band-btn"
               :class="{ 'zone-band-active': isRowBandSelected(band.rows) }"
-              :style="{ height: (band.y1 - band.y0) * am.height + 'px' }"
+              :style="bandStyle('y', band.y0, band.y1)"
               @click="toggleRowBand(band.rows)"
             />
           </div>
@@ -162,7 +184,7 @@
               :key="j"
               class="zone-band-btn"
               :class="{ 'zone-band-active': isColBandSelected(band.cols) }"
-              :style="{ width: (band.x1 - band.x0) * am.width + 'px' }"
+              :style="bandStyle('x', band.x0, band.x1)"
               @click="toggleColBand(band.cols)"
             />
           </div>
@@ -184,15 +206,20 @@ import {
   getSportZonePolygon,
   isInSportZone,
 } from "@/plugins/sport_zones";
+import { drawPlayAreaMask } from "@/plugins/play_area";
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   sport: { type: Object, required: true },
   areaSize: { type: String, default: "full" },
   mirrorXY: { type: Boolean, default: false },
+  // the applied pitch filter's play area (topViewStore.activePlayArea) or null; outlined, outside dimmed while
+  // limitToPlayArea
+  playArea: { type: Array, default: null },
+  limitToPlayArea: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "update:limitToPlayArea"]);
 const { t } = useI18n();
 
 // ── Sport-specific zone support ───────────────────────────────────────────────
@@ -204,6 +231,10 @@ const isSportSpecific = computed(() => isHandball.value || isBasketball.value);
 const currentSportZones = computed(() =>
   isHandball.value ? HANDBALL_ZONES : isBasketball.value ? BASKETBALL_ZONES : []
 );
+
+// Handball / basketball band buttons sit in screen order; mirrored, the i-th one covers the zones of the band at the
+// opposite end (the band layouts are symmetric, so its size stays the same). Soccer mirrors its cell indices instead.
+const dataBand = (bands, i) => (props.mirrorXY ? bands[bands.length - 1 - i] : bands[i]);
 
 // ── Basketball zone selection (per-half, like handball) ──────────────────────
 
@@ -526,6 +557,33 @@ const currentArea = computed(
 );
 const imgSrc = computed(() => currentArea.value.image ?? props.sport.areaImage);
 
+// The zones are on the whole pitch, the image may show only a part of it (area size, its templateCrop). `viewCrop`
+// is that part in screen order, which the band buttons follow (their toggles mirror the indices); `dataCrop` the
+// same part in pitch coordinates, mirrored like TopView.vue does: the canvas is drawn unmirrored through dataCrop
+// and then turned by 180 degrees.
+const FULL_CROP = { x: [0, 1], y: [0, 1] };
+const viewCrop = computed(() => currentArea.value.templateCrop ?? FULL_CROP);
+const dataCrop = computed(() => {
+  const c = viewCrop.value;
+  return props.mirrorXY ? { x: [1 - c.x[1], 1 - c.x[0]], y: [1 - c.y[1], 1 - c.y[0]] } : c;
+});
+
+// Pitch coordinate -> canvas pixel (before the mirror turn), along "x" or "y".
+function toCanvas(axis, v) {
+  const [c0, c1] = dataCrop.value[axis];
+  const { left, top, width, height } = am.value;
+  return axis === "x" ? left + ((v - c0) / (c1 - c0)) * width : top + ((v - c0) / (c1 - c0)) * height;
+}
+
+// A band button covers the visible part of its band; one outside the shown area is hidden.
+function bandStyle(axis, v0, v1) {
+  const [c0, c1] = viewCrop.value[axis];
+  const share = Math.max(0, Math.min(v1, c1) - Math.max(v0, c0)) / (c1 - c0);
+  const px = share * (axis === "x" ? am.value.width : am.value.height);
+  const size = axis === "x" ? { width: px + "px" } : { height: px + "px" };
+  return px < 0.5 ? { ...size, display: "none" } : size;
+}
+
 const measurePitch = () => {
   const img = pitchImg.value;
   if (!img || !img.naturalWidth) return;
@@ -569,6 +627,24 @@ const hoveredBbZone = ref(null);  // basketball: { half, zoneId }
 const hoveredHbZone = ref(null);  // handball:   { half, zoneId }
 
 function renderCanvas() {
+  renderZones();
+  zoneCanvas.value?.getContext("2d").restore(); // ends renderZones' clip to the shown area
+  renderPlayArea();
+}
+
+// Drawn on top of the zones, in the same pitch-to-canvas mapping; renderZones left the canvas transform (device
+// pixels, mirror) on the context.
+function renderPlayArea() {
+  const canvas = zoneCanvas.value;
+  const { width: w, height: h } = pitchSize.value;
+  const { left: al, top: at, width: aw, height: ah } = am.value;
+  if (!props.playArea || !canvas || !w || !h || !aw || !ah) return;
+  const ctx = canvas.getContext("2d");
+  const polygon = props.playArea.map((p) => ({ x: toCanvas("x", p.x), y: toCanvas("y", p.y) }));
+  drawPlayAreaMask(ctx, polygon, w, h, { lineWidth: 1.5, dim: props.limitToPlayArea });
+}
+
+function renderZones() {
   const canvas = zoneCanvas.value;
   if (!canvas) return;
   const { width: w, height: h } = pitchSize.value;
@@ -593,9 +669,17 @@ function renderCanvas() {
   const fillColor = `rgba(${rgb},0.45)`;
   const strokeColor = `rgba(${rgb},1)`;
 
+  // Zones reach beyond a partial area: drawn only inside it (renderCanvas restores). "All data" fills everything.
+  ctx.save();
+  if (!isAllData.value) {
+    ctx.beginPath();
+    ctx.rect(al, at, aw, ah);
+    ctx.clip();
+  }
+
   // ── Handball zone rendering (per-half) ───────────────────────────────────
   if (isHandball.value) {
-    const toCanvasPt = ([nx, ny]) => [al + nx * aw, at + ny * ah];
+    const toCanvasPt = ([nx, ny]) => [toCanvas("x", nx), toCanvas("y", ny)];
     const drawPoly = (poly) => {
       if (poly.length < 2) return;
       const [x0, y0] = toCanvasPt(poly[0]);
@@ -640,7 +724,7 @@ function renderCanvas() {
 
   // ── Basketball zone rendering (per-half, like handball) ──────────────────
   if (isBasketball.value) {
-    const toCanvasPt = ([nx, ny]) => [al + nx * aw, at + ny * ah];
+    const toCanvasPt = ([nx, ny]) => [toCanvas("x", nx), toCanvas("y", ny)];
     const drawPoly = (poly) => {
       if (poly.length < 2) return;
       const [x0, y0] = toCanvasPt(poly[0]);
@@ -688,14 +772,14 @@ function renderCanvas() {
   ctx.strokeStyle = "rgba(80,80,80,0.45)";
   ctx.lineWidth = 0.8;
   for (const xRel of TRANS_BOUNDS_5) {
-    const x = al + xRel * aw;
+    const x = toCanvas("x", xRel);
     ctx.beginPath();
     ctx.moveTo(x, at);
     ctx.lineTo(x, at + ah);
     ctx.stroke();
   }
   for (const yRel of LONG_BOUNDS_5) {
-    const y = at + yRel * ah;
+    const y = toCanvas("y", yRel);
     ctx.beginPath();
     ctx.moveTo(al, y);
     ctx.lineTo(al + aw, y);
@@ -718,10 +802,10 @@ function renderCanvas() {
     const sel = selectedCellKeys.value;
     for (const key of sel) {
       const [r, c] = key.split("_").map(Number);
-      const x = al + TRANS_BOUNDS_5[c] * aw;
-      const y = at + LONG_BOUNDS_5[r] * ah;
-      const cw = (TRANS_BOUNDS_5[c + 1] - TRANS_BOUNDS_5[c]) * aw;
-      const ch = (LONG_BOUNDS_5[r + 1] - LONG_BOUNDS_5[r]) * ah;
+      const x = toCanvas("x", TRANS_BOUNDS_5[c]);
+      const y = toCanvas("y", LONG_BOUNDS_5[r]);
+      const cw = toCanvas("x", TRANS_BOUNDS_5[c + 1]) - x;
+      const ch = toCanvas("y", LONG_BOUNDS_5[r + 1]) - y;
       ctx.fillStyle = fillColor;
       ctx.fillRect(x, y, cw, ch);
     }
@@ -730,10 +814,10 @@ function renderCanvas() {
     ctx.beginPath();
     for (const key of sel) {
       const [r, c] = key.split("_").map(Number);
-      const x = al + TRANS_BOUNDS_5[c] * aw;
-      const y = at + LONG_BOUNDS_5[r] * ah;
-      const cw = (TRANS_BOUNDS_5[c + 1] - TRANS_BOUNDS_5[c]) * aw;
-      const ch = (LONG_BOUNDS_5[r + 1] - LONG_BOUNDS_5[r]) * ah;
+      const x = toCanvas("x", TRANS_BOUNDS_5[c]);
+      const y = toCanvas("y", LONG_BOUNDS_5[r]);
+      const cw = toCanvas("x", TRANS_BOUNDS_5[c + 1]) - x;
+      const ch = toCanvas("y", LONG_BOUNDS_5[r + 1]) - y;
       if (!sel.has(cellKey(r - 1, c))) { ctx.moveTo(x, y); ctx.lineTo(x + cw, y); }
       if (!sel.has(cellKey(r + 1, c))) { ctx.moveTo(x, y + ch); ctx.lineTo(x + cw, y + ch); }
       if (!sel.has(cellKey(r, c - 1))) { ctx.moveTo(x, y); ctx.lineTo(x, y + ch); }
@@ -744,10 +828,10 @@ function renderCanvas() {
 
   if (hoveredCell.value) {
     const { r, c } = hoveredCell.value;
-    const x = al + TRANS_BOUNDS_5[c] * aw;
-    const y = at + LONG_BOUNDS_5[r] * ah;
-    const cw = (TRANS_BOUNDS_5[c + 1] - TRANS_BOUNDS_5[c]) * aw;
-    const ch = (LONG_BOUNDS_5[r + 1] - LONG_BOUNDS_5[r]) * ah;
+    const x = toCanvas("x", TRANS_BOUNDS_5[c]);
+    const y = toCanvas("y", LONG_BOUNDS_5[r]);
+    const cw = toCanvas("x", TRANS_BOUNDS_5[c + 1]) - x;
+    const ch = toCanvas("y", LONG_BOUNDS_5[r + 1]) - y;
     ctx.fillStyle = `rgba(${rgb},0.25)`;
     ctx.fillRect(x, y, cw, ch);
   }
@@ -765,10 +849,14 @@ function _canvasNormCoords(event) {
   const cy = (event.clientY - rect.top) * scaleY;
   const { left: al, top: at, width: aw, height: ah } = am.value;
   if (!aw || !ah) return null;
-  let xRel = (cx - al) / aw;
-  let yRel = (cy - at) / ah;
-  if (props.mirrorXY) { xRel = 1 - xRel; yRel = 1 - yRel; }
-  return { xRel, yRel, inArea: cx >= al && cx <= al + aw && cy >= at && cy <= at + ah };
+  // undo the mirror turn (about the canvas centre), then toCanvas()
+  const { width: w, height: h } = pitchSize.value;
+  const ux = props.mirrorXY ? w - cx : cx;
+  const uy = props.mirrorXY ? h - cy : cy;
+  const { x: cxr, y: cyr } = dataCrop.value;
+  const xRel = cxr[0] + ((ux - al) / aw) * (cxr[1] - cxr[0]);
+  const yRel = cyr[0] + ((uy - at) / ah) * (cyr[1] - cyr[0]);
+  return { xRel, yRel, inArea: ux >= al && ux <= al + aw && uy >= at && uy <= at + ah };
 }
 
 function getBbZoneAtPoint(xRel, yRel) {
@@ -861,7 +949,8 @@ function onCanvasLeave() {
 
 watch(
   [selectedCellKeys, hoveredCell, pitchSize, isAllData, () => props.mirrorXY,
-   selectedBbKeys, hoveredBbZone, selectedHbKeys, hoveredHbZone],
+   selectedBbKeys, hoveredBbZone, selectedHbKeys, hoveredHbZone,
+   () => props.playArea, () => props.limitToPlayArea],
   () => renderCanvas()
 );
 watch(

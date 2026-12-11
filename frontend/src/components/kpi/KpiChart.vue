@@ -14,6 +14,7 @@ import { useI18n } from "vue-i18n";
 import { toRgb } from "@/plugins/helpers";
 import { getTimecode } from "@/plugins/time";
 import { isInSportZone } from "@/plugins/sport_zones";
+import { isInPlayArea } from "@/plugins/play_area";
 
 const positionDataStore = usePositionDataStore();
 const topViewStore = useTopViewStore();
@@ -32,6 +33,8 @@ const props = defineProps({
   playerOptions: { type: Array, default: () => [] },
   playerColors: { type: Object, default: () => ({}) },
   selectedZones: { type: Array, default: () => [] },
+  // null, or the pitch filter's play area a position must also lie in (TabWindowKPI kpiPlayArea)
+  playArea: { type: Array, default: null },
   velocityUnit: { type: String, default: "kmh" }, // 'kmh' | 'ms'
 });
 
@@ -180,7 +183,10 @@ function buildRawTimeSeries() {
       if (!props.selectedPlayerIds.has(pid)) continue;
 
       const pp = posMap[pid];
-      const inZone = pp ? isInAnyZone(pp[3], pp[4], zones) : true;
+      const inZone = pp
+        ? isInAnyZone(pp[3], pp[4], zones) &&
+          (!props.playArea || isInPlayArea(props.playArea, pp[3], pp[4]))
+        : true;
 
       if (!playerSeries.has(pid)) {
         playerSeries.set(pid, { player_id: pid, team_id: tid, times: [], values: [] });

@@ -171,7 +171,8 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
   /**
    * Calculate heatmap/movement points in the Web Worker.
    */
-  async function calcHeatmapPoints(posData, playerIds, startFrame, endFrame, cropPct) {
+  // playArea: null, or a convex polygon (plugins/play_area.js) the points must lie in.
+  async function calcHeatmapPoints(posData, playerIds, startFrame, endFrame, cropPct, playArea = null) {
     isCalculating.value = true;
     try {
       const subset = extractRange(posData, startFrame, endFrame);
@@ -183,6 +184,7 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
         startFrame,
         endFrame,
         cropPct,
+        playArea,
       });
     } finally {
       isCalculating.value = false;
@@ -234,7 +236,17 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
    * Calculate KPI aggregation in the Web Worker.
    * Offloads the heavy iteration of 135k+ KPI frames to a background thread.
    */
-  async function calcKpiAggregation(kpiData, posData, selectedPlayerIds, startMs, endMs, zones, kpiFramerate) {
+  // playArea: null, or a convex polygon (plugins/play_area.js) a position must also lie in to count.
+  async function calcKpiAggregation(
+    kpiData,
+    posData,
+    selectedPlayerIds,
+    startMs,
+    endMs,
+    zones,
+    kpiFramerate,
+    playArea = null
+  ) {
     isCalculating.value = true;
     try {
       const kpiSubset = extractRange(kpiData, startMs, endMs);
@@ -249,6 +261,7 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
         endMs,
         zones,
         kpiFramerate,
+        playArea,
       });
     } finally {
       isCalculating.value = false;

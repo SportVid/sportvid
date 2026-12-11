@@ -178,3 +178,82 @@ export function frameBorder(steps = 32, inset = 0.0015) {
   edge(lo, hi, lo, lo);
   return out;
 }
+
+// --- the play area of an applied pitch_filter run, in the analysis view (top view, heatmap, KPI zones) ---
+// Position-data coordinates: x along the length, y = 0 at the top of the top view (stores/top_view.js flips the
+// projected foot points), the same as the zones and the areas' templateCrop. Unmirrored: mirror only to draw.
+
+const UNIT_SQUARE = convexHull([
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+]);
+
+// The play area for points in relative pitch coordinates ([x, y] or {x, y}, y = 0 at the bottom, as the
+// pitch_limiter clicks): their convex hull flipped into position-data coordinates and cut to the pitch (clicks may
+// lie beyond it). Null when nothing that spans an area is left.
+export function playAreaFromPitchPoints(points) {
+  if (!Array.isArray(points) || points.length < MIN_PLAY_AREA_POINTS) return null;
+  const flipped = points.map((p) => {
+    const [x, y] = Array.isArray(p) ? p : [p.x, p.y];
+    return { x: Number(x), y: 1 - Number(y) };
+  });
+  if (flipped.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  const hull = convexHull(clipPolygonByConvex(convexHull(flipped), UNIT_SQUARE));
+  return hull.length >= MIN_PLAY_AREA_POINTS ? hull : null;
+}
+
+// Whether (x, y) lies in the convex polygon (as convexHull returns it), its border included.
+export function isInPlayArea(polygon, x, y) {
+  for (let i = 0; i < polygon.length; i++) {
+    if (cross(polygon[i], polygon[(i + 1) % polygon.length], { x, y }) < -1e-9) return false;
+  }
+  return true;
+}
+
+// Key of the smallest top-view area (stores/top_view.js `areas`) whose templateCrop holds the whole polygon: its
+// image is the background the play area is drawn on. "full" when none is smaller.
+export function smallestAreaHolding(areas, polygon) {
+  const eps = 1e-6;
+  let best = "full";
+  let bestSize = Infinity;
+  for (const [key, area] of Object.entries(areas ?? {})) {
+    const { x, y } = area.templateCrop ?? {};
+    if (!x || !y) continue;
+    const holds = polygon.every(
+      (p) => p.x >= x[0] - eps && p.x <= x[1] + eps && p.y >= y[0] - eps && p.y <= y[1] + eps
+    );
+    const size = (x[1] - x[0]) * (y[1] - y[0]);
+    if (holds && size < bestSize) {
+      best = key;
+      bestSize = size;
+    }
+  }
+  return best;
+}
+
+// Dims a w x h canvas outside `polygon` (pixel points {x, y}, `dim`) and outlines it.
+export function drawPlayAreaMask(ctx, polygon, w, h, { lineWidth = 2, dim = true } = {}) {
+  if (!polygon || polygon.length < MIN_PLAY_AREA_POINTS) return;
+  const tracePolygon = () => {
+    ctx.moveTo(polygon[0].x, polygon[0].y);
+    for (let i = 1; i < polygon.length; i++) ctx.lineTo(polygon[i].x, polygon[i].y);
+    ctx.closePath();
+  };
+  ctx.save();
+  if (dim) {
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    tracePolygon();
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fill("evenodd");
+  }
+  ctx.beginPath();
+  tracePolygon();
+  ctx.setLineDash([3 * lineWidth, 2 * lineWidth]);
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.restore();
+}

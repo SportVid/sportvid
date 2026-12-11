@@ -308,6 +308,8 @@
       "offset": "Versatz festlegen",
       "mirror_xy": "XY-Koordinaten spiegeln",
       "area_size": "Feldgröße",
+      "play_area": "Ausgewählte Spielfläche",
+      "limit_to_play_area": "Auf Spielfläche begrenzen",
       "set_zones": {
         "title": "Zonen festlegen",
         "longitudinal": "Längs",

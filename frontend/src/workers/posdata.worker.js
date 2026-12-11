@@ -88,6 +88,16 @@ function isInAnyZone(x, y, zones) {
   return false;
 }
 
+// Whether (x, y) lies in the convex polygon [{x, y}] (plugins/play_area.js isInPlayArea), its border included.
+function isInPlayArea(polygon, x, y) {
+  for (var i = 0; i < polygon.length; i++) {
+    var a = polygon[i];
+    var b = polygon[(i + 1) % polygon.length];
+    if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < -1e-9) return false;
+  }
+  return true;
+}
+
 /* eslint-disable no-restricted-globals */
 self.onmessage = function (e) {
   var msg = e.data;
@@ -225,6 +235,7 @@ function handleHeatmapPoints(id, msg) {
   var startFrame = msg.startFrame;
   var endFrame = msg.endFrame;
   var cropPct = msg.cropPct || { x: [0, 1], y: [0, 1] };
+  var playArea = msg.playArea || null;
 
   var pidSet = {};
   for (var i = 0; i < playerIds.length; i++) {
@@ -242,6 +253,7 @@ function handleHeatmapPoints(id, msg) {
       var pos = arr[j];
       if (pos[1] === 0 || pos[1] === 2) continue; // skip ball and ref
       if (!pidSet[pos[0]]) continue;
+      if (playArea && !isInPlayArea(playArea, pos[3], pos[4])) continue;
       var xCrop = (pos[3] - cropPct.x[0]) / (cropPct.x[1] - cropPct.x[0]);
       var yCrop = (pos[4] - cropPct.y[0]) / (cropPct.y[1] - cropPct.y[0]);
       allPositions.push([pos[0], pos[1], pos[2], xCrop, yCrop]);
@@ -482,6 +494,7 @@ function handleKpiAggregation(id, msg) {
   var startMs = msg.startMs;
   var endMs = msg.endMs;
   var zones = msg.zones || [];
+  var playArea = msg.playArea || null;
   var kpiFramerate = msg.kpiFramerate || 25;
 
   var pidSet = {};
@@ -546,6 +559,7 @@ function handleKpiAggregation(id, msg) {
       // Zone check via position data
       var pp = posMap[pid];
       var inZone = zones.length === 0 ? false : pp ? isInAnyZone(pp[3], pp[4], zones) : false;
+      if (inZone && playArea && !isInPlayArea(playArea, pp[3], pp[4])) inZone = false;
 
       if (inZone) {
         if (dist_inc != null && dist_inc === dist_inc && dist_inc > 0) data.totalDist += dist_inc;

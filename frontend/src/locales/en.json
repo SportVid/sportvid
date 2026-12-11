@@ -361,6 +361,8 @@
       "offset": "Set offset",
       "mirror_xy": "Mirror XY coordinates",
       "area_size": "Area size",
+      "play_area": "Selected play area",
+      "limit_to_play_area": "Limit to play area",
       "set_zones": {
         "title": "Set Zones",
         "longitudinal": "Longitudinal",

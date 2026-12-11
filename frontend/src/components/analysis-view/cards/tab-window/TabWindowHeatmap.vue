@@ -66,6 +66,24 @@
                   </tab-window-icon>
                 </v-list-item-title>
               </v-list-item>
+              <!-- the applied pitch filter's play area limits view and KPIs (stores/top_view.js limitToPlayArea) -->
+              <v-list-item
+                class="menu-item"
+                :disabled="!topViewStore.activePlayArea"
+                @click="topViewStore.limitToPlayArea = !topViewStore.limitToPlayArea"
+              >
+                <v-list-item-title class="d-flex justify-space-between">
+                  {{ $t("position_data.display_settings.limit_to_play_area") }}
+                  <tab-window-icon
+                    :class="{
+                      'text-disabled': !topViewStore.limitedPlayArea,
+                      'text-red': !!topViewStore.limitedPlayArea,
+                    }"
+                  >
+                    mdi-check
+                  </tab-window-icon>
+                </v-list-item-title>
+              </v-list-item>
 
               <v-divider />
 
@@ -130,10 +148,20 @@
                     v-for="(areaData, areaSize) in topViewStore.currentSport.areas"
                     :key="areaSize"
                     class="menu-item"
-                    @click="topViewStore.onSportChange(topViewStore.currentSport.title, areaSize)"
+                    @click="topViewStore.selectAreaSize(areaSize)"
                   >
                     <v-list-item-title class="my-0">
                       {{ areaData.title }}
+                    </v-list-item-title>
+                  </v-list-item>
+                  <!-- the play area of the applied pitch filter, on the smallest preset that holds it -->
+                  <v-list-item
+                    v-if="topViewStore.activePlayArea"
+                    class="menu-item"
+                    @click="topViewStore.selectPlayArea()"
+                  >
+                    <v-list-item-title class="my-0">
+                      {{ $t("position_data.display_settings.play_area") }}
                     </v-list-item-title>
                   </v-list-item>
                 </v-list>
@@ -462,6 +490,22 @@
               height: localSize.height + 'px',
             }"
           />
+
+          <!-- the pitch filter's play area (limitToPlayArea): everything outside it dimmed -->
+          <canvas
+            v-if="topViewStore.limitedPlayArea"
+            ref="playAreaCanvas"
+            :width="localSize.width"
+            :height="localSize.height"
+            :style="{
+              position: 'absolute',
+              top: '0px',
+              left: '0px',
+              width: localSize.width + 'px',
+              height: localSize.height + 'px',
+              pointerEvents: 'none',
+            }"
+          />
         </div>
       </div>
     </v-row>
@@ -532,6 +576,7 @@ import h337 from "heatmap.js";
 import { toRgb, getContrastColor } from "@/plugins/helpers";
 import { resampleApprox } from "@/plugins/draw/utils";
 import { debounce } from "lodash";
+import { convexHull, drawPlayAreaMask } from "@/plugins/play_area";
 
 defineProps({
   // True when this widget shares its row with video/topview and has been
@@ -738,7 +783,8 @@ const triggerHeatmapCalc = debounce(async () => {
       selectedPlayerIds.value,
       start,
       end,
-      cropPct
+      cropPct,
+      toRaw(topViewStore.limitedPlayArea)
     );
     selectedPositions.value = result;
   } catch (err) {
@@ -754,6 +800,7 @@ watch(
     () => positionDataStore.selectedTimeRange.end,
     () => currentArea.value.templateCrop,
     () => topViewStore.positionDataTopView,
+    () => topViewStore.limitedPlayArea,
   ],
   () => triggerHeatmapCalc(),
   { immediate: true }
@@ -900,6 +947,46 @@ watch(displayMode, (mode) => {
   }
 });
 
+// The shown play area in pixels of a targetW x targetH image, mapped like the heatmap points (crop, then mirror).
+function playAreaPixels(targetW, targetH) {
+  const polygon = topViewStore.limitedPlayArea;
+  if (!polygon) return null;
+  const area = currentArea.value;
+  const crop = area.templateCrop ?? { x: [0, 1], y: [0, 1] };
+  const mirror = topViewStore.mirrorXY;
+  return convexHull(
+    polygon.map((p) => {
+      const cx = (p.x - crop.x[0]) / (crop.x[1] - crop.x[0]);
+      const cy = (p.y - crop.y[0]) / (crop.y[1] - crop.y[0]);
+      return {
+        x: (mirror ? 1 - cx : cx) * (targetW * area.widthRel) + ((1 - area.widthRel) / 2) * targetW,
+        y: (mirror ? 1 - cy : cy) * (targetH * area.heightRel) + ((1 - area.heightRel) / 2) * targetH,
+      };
+    })
+  );
+}
+
+const playAreaCanvas = ref(null);
+function renderPlayAreaCanvas() {
+  const canvas = playAreaCanvas.value;
+  const { width, height } = localSize.value;
+  if (!canvas || !width || !height) return;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, width, height);
+  drawPlayAreaMask(ctx, playAreaPixels(width, height), width, height);
+}
+watch(
+  [
+    () => topViewStore.limitedPlayArea,
+    () => topViewStore.currentAreaSize,
+    () => topViewStore.mirrorXY,
+    () => localSize.value.width,
+    () => localSize.value.height,
+  ],
+  () => nextTick(() => renderPlayAreaCanvas()),
+  { immediate: true }
+);
+
 const hasPositionData = computed(() => topViewStore.sortedFrameKeys.length > 0);
 
 async function saveScreenshot() {
@@ -953,6 +1040,9 @@ async function saveScreenshot() {
     renderMovementToCanvas(offscreen, targetW, targetH);
     ctx.drawImage(offscreen, 0, 0);
   }
+  drawPlayAreaMask(ctx, playAreaPixels(targetW, targetH), targetW, targetH, {
+    lineWidth: 2 * scale,
+  });
 
   finalCanvas.toBlob((blob) => {
     const url = URL.createObjectURL(blob);

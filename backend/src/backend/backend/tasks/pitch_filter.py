@@ -316,6 +316,11 @@ class PitchFilter(Task):
         with transaction.atomic():
             # the entity meta follows the new team ids; the rest (video: fps, h, w) is kept
             meta = {**json.loads(meta_data or "{}"), **compute_bboxes_meta(filtered)}
+            # the play area as the frontend shows it (relative pitch coordinates like the pitch_limiter clicks,
+            # video clicks already projected); None for the whole pitch
+            meta["play_area"] = (
+                [[x / field_length, y / field_width] for x, y in play_area] if play_area else None
+            )
             with manager.create_data("BboxesData") as out:
                 out.bboxes = json.dumps(filtered)
                 out.meta_data = json.dumps(meta)

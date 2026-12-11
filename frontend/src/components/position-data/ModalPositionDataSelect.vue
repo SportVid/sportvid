@@ -437,7 +437,7 @@ const confirmSelection = async (calibrationAssetId, trackerPluginId, positionDat
     visualizationStore.loadKpiData(positionDataId);
   }
 
-  topViewStore.onSportChange(topViewStore.currentSport.title, areaSize);
+  topViewStore.selectAreaSize(areaSize);
   dialog.value = false;
 };
 
