@@ -1446,8 +1446,7 @@
         "sport": "Select sport",
         "area_size": "Select area size",
         "uploaded_position_data": "Select uploaded position data",
-        "pitch_filter": "Select pitch filter (optional)",
-        "pitch_filter_hint": "Only runs over the selected Object Tracker run; applied after the team assignment."
+        "pitch_filter": "Select pitch filter (optional)"
       },
       "rename": {
         "title": "Rename Position Data",

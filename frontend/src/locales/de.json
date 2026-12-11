@@ -1393,8 +1393,7 @@
         "sport": "Sportart auswählen",
         "area_size": "Feldgröße auswählen",
         "uploaded_position_data": "Hochgeladene Positionsdaten auswählen",
-        "pitch_filter": "Spielfeld-Filter auswählen (optional)",
-        "pitch_filter_hint": "Nur Läufe über den gewählten Object-Tracker-Lauf; wird nach der Team-Zuordnung angewendet."
+        "pitch_filter": "Spielfeld-Filter auswählen (optional)"
       },
       "rename": {
         "title": "Positionsdaten umbenennen",
