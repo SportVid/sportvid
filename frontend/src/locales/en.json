@@ -90,7 +90,8 @@
     "exit": "Exit",
     "add": "Add",
     "cancel_and_delete": "Cancel & Delete",
-    "restart_plugin": "Restart"
+    "restart_plugin": "Restart",
+    "replace_plugin_run": "Replace"
   },
   "field": {
     "required": "This field is required."
@@ -1171,7 +1172,19 @@
         "action_bystander": "Mark as bystanders",
         "action_remove": "Remove"
       },
-      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them."
+      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them.",
+      "restart_hint_finished": "Replace deletes this run together with its results and everything computed from them; a new run keeps it.",
+      "restart_error": {
+        "run_finished": "A finished run can't be restarted. Start a new run with the changed settings instead.",
+        "run_has_dependents": "Other runs still being computed use this run's results. Wait for them or delete them first.",
+        "restart_needs_uploads": "This run was started with uploaded files. Start it again from its form with the files.",
+        "not_restartable": "This run's parameters were not recorded, so it can't be restarted.",
+        "plugin_unavailable": "This plugin can't run at the moment.",
+        "plugin_not_started": "The new run could not be started; the previous run is kept.",
+        "not_exist": "The run no longer exists.",
+        "validation_error": "Some parameters are invalid.",
+        "other": "The run could not be restarted ({type})."
+      }
     },
     "shortcut": {
       "title": "Shortcuts",

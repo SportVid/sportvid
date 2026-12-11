@@ -90,8 +90,10 @@ def active_dependents(run):
     )
 
 
-def restart_plugin_run(run, user, parameters=None):
+def restart_plugin_run(run, user, parameters=None, replace_finished=False):
     """Start `run`'s plugin again on its video, then delete `run` and stop its work.
+
+    A DONE run is only replaced with `replace_finished`: its results go with it, which the caller has to want.
 
     `parameters` (as plugin/run/new takes them) are applied over the ones `run` was submitted with,
     one top-level name at a time (a nested dict such as detector_params is replaced as a whole);
@@ -100,8 +102,8 @@ def restart_plugin_run(run, user, parameters=None):
     Raises RestartRefused when `run` cannot be restarted, and serializers.ValidationError for
     invalid parameters. Either way `run` is left as it was.
     """
-    if run.status == PluginRun.STATUS_DONE:
-        # its results would be deleted; running it again with other settings is plugin/run/new
+    if run.status == PluginRun.STATUS_DONE and not replace_finished:
+        # its results would be deleted; running it again next to it is plugin/run/new
         raise RestartRefused("run_finished")
     if (run.parameters or {}).get("_files"):
         # only the names of uploaded files are recorded, the files are gone: the plugin form has to be used again

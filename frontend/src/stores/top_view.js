@@ -886,10 +886,22 @@ export const useTopViewStore = defineStore(
       const t1 = _frameTimestamp(i + 1);
       if (t1 === undefined || target <= t0 || t1 - t0 > MAX_BLEND_GAP_MS) return frame;
 
+      // Only entities that occur once in both frames are blended: untracked boxes (id 0, e.g. untracked ball
+      // candidates or a detection-only run) share their key and can't be paired.
+      const byKey = (rows) => {
+        const map = new Map();
+        for (const p of rows) {
+          const key = `${p[1]}_${p[0]}`;
+          map.set(key, map.has(key) ? null : p);
+        }
+        return map;
+      };
       const alpha = (target - t0) / (t1 - t0);
-      const next = new Map(_frameByIndex(i + 1).map((p) => [`${p[1]}_${p[0]}`, p]));
+      const current = byKey(frame);
+      const next = byKey(_frameByIndex(i + 1));
       return frame.map((p) => {
-        const q = next.get(`${p[1]}_${p[0]}`);
+        const key = `${p[1]}_${p[0]}`;
+        const q = current.get(key) && next.get(key);
         if (!q) return p;
         const blended = p.slice();
         blended[3] = p[3] + (q[3] - p[3]) * alpha;

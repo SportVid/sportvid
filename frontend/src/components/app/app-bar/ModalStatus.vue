@@ -417,6 +417,7 @@
     :paramsFactory="restartForm.factory"
     :videoId="playerStore.videoId"
     :restartRunId="restartRun.id"
+    :restartFinished="restartRun.status === 'DONE'"
     :initialValues="restartRun.request_parameters ?? restartRun.parameters"
   />
 </template>
@@ -642,8 +643,10 @@ onMounted(() => {
 // --- restart / delete a single run ---
 
 // Restart opens the plugin's own form, filled with what the run was submitted with; the new run replaces it
-// (ModalPluginRun deletes the old one once the new one is queued). Only for types with a form there.
-const canRestart = (run) => !!PLUGIN_FORMS[run.plugin];
+// (plugin/run/restart queues it, then deletes the old one). For a DONE run the dialog asks whether to replace it
+// or start a new run next to it. Only for types with a form there and runs whose parameters were recorded; runs
+// others still depend on are refused by the backend, shown in the dialog.
+const canRestart = (run) => !!PLUGIN_FORMS[run.plugin] && run.request_parameters != null;
 const restartRun = ref(null);
 const restartForm = computed(() => (restartRun.value ? PLUGIN_FORMS[restartRun.value.plugin] : null));
 const showRestart = computed({

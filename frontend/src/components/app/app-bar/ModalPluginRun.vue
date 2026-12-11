@@ -41,24 +41,56 @@
 
         <v-alert
           v-if="restartRunId"
-          type="info"
+          :type="restartFinished ? 'warning' : 'info'"
           variant="tonal"
           density="compact"
           class="mt-4 text-body-2"
         >
-          {{ $t("modal.plugin.restart_hint") }}
+          {{
+            restartFinished
+              ? $t("modal.plugin.restart_hint_finished")
+              : $t("modal.plugin.restart_hint")
+          }}
         </v-alert>
 
+        <v-alert
+          v-if="restartError"
+          type="error"
+          variant="tonal"
+          density="compact"
+          class="mt-4 text-body-2"
+        >
+          {{ restartError }}
+        </v-alert>
+
+        <!-- A finished run: the button clicked decides between replacing it and a new run next to it; any
+             other restarted run is replaced. -->
         <v-row class="mt-4">
           <v-spacer />
           <v-btn
-            :data-tour="runButtonDataTour"
-            :disabled="hasMissingRequired || running"
-            :loading="running"
-            :prepend-icon="restartRunId ? 'mdi-restart' : undefined"
-            @click="run"
+            v-if="restartRunId && restartFinished"
+            class="mr-2"
+            color="warning"
+            variant="outlined"
+            prepend-icon="mdi-restart"
+            :disabled="hasMissingRequired || running !== null"
+            :loading="running === 'replace'"
+            @click="run(true)"
           >
-            {{ restartRunId ? $t("button.restart_plugin") : $t("button.run_plugin") }}
+            {{ $t("button.replace_plugin_run") }}
+          </v-btn>
+          <v-btn
+            :data-tour="runButtonDataTour"
+            :disabled="hasMissingRequired || running !== null"
+            :loading="running === 'run'"
+            :prepend-icon="restartRunId && !restartFinished ? 'mdi-restart' : undefined"
+            @click="run(!!restartRunId && !restartFinished)"
+          >
+            {{
+              restartRunId && !restartFinished
+                ? $t("button.restart_plugin")
+                : $t("button.run_plugin")
+            }}
           </v-btn>
         </v-row>
       </v-card-text>
@@ -70,19 +102,20 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useUserStore } from "@/stores/user";
 import {
   applyLensProfileSelection,
   applySubmittedParameters,
+  restartPlugin,
   submitPlugin,
 } from "@/composables/usePluginParams";
-import { usePluginRunStore } from "@/stores/plugin_run";
 import { useCalibrationCreateFlow } from "@/composables/useCalibrationCreateFlow";
 import Parameters from "./Parameters.vue";
 import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCalibrationAssetCreate.vue";
 
+const { t, te } = useI18n();
 const userStore = useUserStore();
-const pluginRunStore = usePluginRunStore();
 
 const props = defineProps({
   modelValue: {
@@ -105,11 +138,16 @@ const props = defineProps({
     default: undefined,
   },
   // Restart (ModalStatus): the run being started again. The form opens with the parameters it was
-  // submitted with (`initialValues`, its request_parameters), and once the new run is queued the
-  // old one is deleted -- with its results, like the status list's delete button.
+  // submitted with (`initialValues`, its request_parameters); plugin/run/restart queues the new run and
+  // then deletes the old one -- with its results, like the status list's delete button.
   restartRunId: {
     type: String,
     default: null,
+  },
+  // The restarted run is DONE: its own button replaces it, the run button starts a new run next to it.
+  restartFinished: {
+    type: Boolean,
+    default: false,
   },
   initialValues: {
     type: Object,
@@ -164,30 +202,50 @@ const hasMissingRequired = computed(() =>
   )
 );
 
-const running = ref(false);
-const run = async () => {
-  running.value = true;
+// Why the backend refused a restart (plugin/run/restart: run_finished, run_has_dependents, ...).
+const restartError = ref(null);
+const restartErrorText = (type) => {
+  const key = `modal.plugin.restart_error.${type}`;
+  return te(key) ? t(key) : t("modal.plugin.restart_error.other", { type });
+};
+
+// Which button's run is being started ("replace" | "run"), null while none is.
+const running = ref(null);
+// `replace`: the run replaces `restartRunId` (plugin/run/restart) instead of starting next to it (plugin/run/new).
+const run = async (replace = false) => {
+  running.value = replace && props.restartFinished ? "replace" : "run";
+  restartError.value = null;
   try {
     // A lens profile picked in this dialog is a property of the video and has to be saved before
     // the run starts, since the backend task reads it from there (and it decides which calibration
     // plugin runs). If it can't be saved the run is not started.
     if (!(await applyLensProfileSelection(allParams.value, props.videoId))) return;
+    // The backend replaces the run: queues the new one, then deletes the old one (a failed start leaves it).
+    if (replace) {
+      const res = await restartPlugin(
+        activePlugin.value,
+        allParams.value,
+        props.videoId,
+        props.restartRunId,
+        props.restartFinished
+      );
+      if (res?.status !== "ok") {
+        restartError.value = restartErrorText(res?.type);
+        return;
+      }
+      dialog.value = false;
+      return;
+    }
     const results = await Promise.all(
       targetVideoIds.value.map((id) => submitPlugin(activePlugin.value, allParams.value, id))
     );
     // A run that couldn't be started keeps the dialog open (the store has logged why).
     if (results.some((r) => r?.status !== "ok")) return;
-    const res = results[0];
-    // The old run only goes once its replacement is queued; a restart that failed to start
-    // leaves it in place.
-    if (props.restartRunId) {
-      await pluginRunStore.deletePlugins({ ids: [props.restartRunId], quiet: true });
-    }
     dialog.value = false;
   } catch (err) {
     console.error("Failed to start plugin run:", err);
   } finally {
-    running.value = false;
+    running.value = null;
   }
 };
 </script>

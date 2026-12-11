@@ -1561,6 +1561,22 @@ function timelineValueForVideo(name, value, videoId) {
 
 export function submitPlugin(plugin, parameters, videoId) {
   const pluginRunStore = usePluginRunStore();
+  return pluginRunStore.submit({ plugin, parameters: pluginRunParameters(plugin, parameters, videoId), videoId });
+}
+
+// A run's form restarted (ModalStatus): its parameters go over the ones the run was submitted with, the backend
+// replaces the run (plugin/run/restart); a DONE run only with `replaceFinished`.
+export function restartPlugin(plugin, parameters, videoId, pluginRunId, replaceFinished = false) {
+  const pluginRunStore = usePluginRunStore();
+  return pluginRunStore.restart({
+    pluginRunId,
+    parameters: pluginRunParameters(plugin, parameters, videoId),
+    replaceFinished,
+  });
+}
+
+// The form's fields as the submission's [{ name, value | file }].
+function pluginRunParameters(plugin, parameters, videoId) {
   // `uiOnly` fields drive the dialog rather than the plugin and never go into the payload (the
   // lens profile block, explanatory notes) -- they carry no parameter at all.
   parameters = parameters.filter((p) => !p.uiOnly);
@@ -1601,8 +1617,7 @@ export function submitPlugin(plugin, parameters, videoId) {
   for (const [name, value] of Object.entries(grouped)) {
     mappedParameters.push({ name, value });
   }
-
-  return pluginRunStore.submit({ plugin, parameters: mappedParameters, videoId });
+  return mappedParameters;
 }
 
 // Every plugin type the user gets to see, by backend type -- the one place a new plugin is registered in the

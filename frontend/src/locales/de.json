@@ -90,7 +90,8 @@
     "exit": "Beenden",
     "add": "Hinzufügen",
     "cancel_and_delete": "Abbrechen & Löschen",
-    "restart_plugin": "Neu starten"
+    "restart_plugin": "Neu starten",
+    "replace_plugin_run": "Ersetzen"
   },
   "field": {
     "required": "Dieses Feld ist erforderlich."
@@ -1118,7 +1119,19 @@
         "action_bystander": "Als Zuschauer markieren",
         "action_remove": "Entfernen"
       },
-      "restart_hint": "Der neue Run ersetzt diesen: Sobald er in der Warteschlange ist, wird der bisherige Run mit seinen Ergebnissen und allem, was daraus berechnet wurde, gelöscht."
+      "restart_hint": "Der neue Run ersetzt diesen: Sobald er in der Warteschlange ist, wird der bisherige Run mit seinen Ergebnissen und allem, was daraus berechnet wurde, gelöscht.",
+      "restart_hint_finished": "Ersetzen löscht diesen Run mit seinen Ergebnissen und allem, was daraus berechnet wurde; ein neuer Run lässt ihn bestehen.",
+      "restart_error": {
+        "run_finished": "Ein abgeschlossener Run kann nicht neu gestartet werden. Starte stattdessen einen neuen Run mit den geänderten Einstellungen.",
+        "run_has_dependents": "Andere Runs, die noch berechnet werden, verwenden die Ergebnisse dieses Runs. Warte, bis sie fertig sind, oder lösche sie zuerst.",
+        "restart_needs_uploads": "Dieser Run wurde mit hochgeladenen Dateien gestartet. Starte ihn über sein Formular mit den Dateien neu.",
+        "not_restartable": "Die Parameter dieses Runs wurden nicht gespeichert, daher kann er nicht neu gestartet werden.",
+        "plugin_unavailable": "Dieses Plugin kann gerade nicht ausgeführt werden.",
+        "plugin_not_started": "Der neue Run konnte nicht gestartet werden; der bisherige Run bleibt erhalten.",
+        "not_exist": "Der Run existiert nicht mehr.",
+        "validation_error": "Einige Parameter sind ungültig.",
+        "other": "Der Run konnte nicht neu gestartet werden ({type})."
+      }
     },
     "shortcut": {
       "title": "Kurzbefehle",
