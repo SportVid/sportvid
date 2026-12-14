@@ -98,7 +98,7 @@ services:
       - ./pyproject.toml:/app/pyproject.toml
       - ./.python-version:/app/.python-version
     working_dir: /app/
-    command: uv run --no-sync --package analyser analyser/src/analyser/server.py -v -c analyser/config.yml
+    command: uv run --no-sync --package analyser analyser/src/analyser/server.py -v -c analyser/config.yml --num-tracker-worker 1
     logging: *logging
     networks:
       - dev

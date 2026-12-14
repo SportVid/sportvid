@@ -191,6 +191,45 @@ def test_a_plugin_failure_is_reported_as_error_with_its_cause(commune, monkeypat
     assert list(response.outputs) == []
 
 
+def test_tracker_can_start_while_all_general_workers_are_busy(monkeypatch):
+    monkeypatch.setattr(server, "init_plugins", lambda config: {})
+    monkeypatch.setattr(server, "init_process", lambda config: None)
+    monkeypatch.setattr(server.mp, "Manager", lambda: types.SimpleNamespace(dict=dict))
+    release_workers = threading.Event()
+    started = {
+        plugin: threading.Event()
+        for plugin in ("thumbnail_generator", "camera_motion_classifier", "other", "object_tracker")
+    }
+
+    def run_job(args):
+        started[args["params"]["plugin"]].set()
+        release_workers.wait()
+
+    monkeypatch.setattr(server, "run_plugin", run_job)
+    analyser = Commune({"num_worker": 4, "num_tracker_worker": 1})
+
+    def submit(plugin):
+        return analyser.run_plugin(analyser_pb2.RunPluginRequest(plugin=plugin), None)
+
+    try:
+        for plugin in ("thumbnail_generator", "camera_motion_classifier", "other"):
+            assert submit(plugin).success
+            assert started[plugin].wait(timeout=2)
+
+        assert submit("object_tracker").success
+        assert started["object_tracker"].wait(timeout=2)
+        queued_tracker = submit("object_tracker")
+        queued_future = analyser.futures[-1]["future"]
+        assert not queued_future.running()
+        response = analyser.abort_plugin(analyser_pb2.AbortPluginRequest(id=queued_tracker.id), None)
+        assert response.success
+        assert queued_future.cancelled()
+    finally:
+        release_workers.set()
+        analyser.process_pool.shutdown()
+        analyser.tracker_pool.shutdown()
+
+
 def test_a_missing_input_is_an_error_not_an_empty_result(commune, monkeypatch):
     """It used to answer DONE with no outputs."""
     plugins = FakePlugins(result={"text": "d1"})
