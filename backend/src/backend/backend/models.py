@@ -4,7 +4,7 @@ import shutil
 import uuid
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
@@ -338,9 +338,12 @@ class PluginRun(models.Model):
         """A run that is already stored is only ever updated: a task still holding a run the user has deleted
         meanwhile (e.g. its plugin_run.progress = 1.0; plugin_run.save()) would otherwise insert it again, and it
         came back in the status list as an ERROR. Now that save raises DatabaseError, which run_plugin reports
-        as plugin_run.deleted_while_running."""
+        as plugin_run.deleted_while_running. The update runs in its own savepoint, so that error does not break a
+        surrounding transaction and the caller can still query the database."""
         if not self._state.adding and not kwargs.get("force_insert"):
             kwargs["force_update"] = True
+            with transaction.atomic(using=kwargs.get("using")):
+                return super().save(*args, **kwargs)
         return super().save(*args, **kwargs)
 
     def to_dict(self, include_refs_hashes=True, include_refs=False, **kwargs):
