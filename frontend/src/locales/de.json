@@ -90,7 +90,8 @@
     "exit": "Beenden",
     "add": "Hinzufügen",
     "cancel_and_delete": "Abbrechen & Löschen",
-    "restart_plugin": "Neu starten"
+    "restart_plugin": "Neu starten",
+    "replace_plugin_run": "Ersetzen"
   },
   "field": {
     "required": "Dieses Feld ist erforderlich."
@@ -272,12 +273,6 @@
         "spread": "die Punkte über mehr vom Bild verteilen (mindestens {spread} % des Bildes), auch nahe den Rändern und nah an der Kamera"
       },
       "top": "Genug Punkte, gut verteilt: Objektiv und Spielfeld sollten gut bestimmt sein."
-    },
-    "draft": {
-      "discard": "Verwerfen",
-      "unsaved": "Ungespeichert, im Browser gesichert",
-      "unsaved_hint": "Ihre Änderungen bleiben in diesem Browser erhalten, bis Sie das Asset speichern: Verlassen des Videos, Neuladen oder ein geschlossener Tab verliert sie nicht, und sie kommen zurück, wenn Sie den Kalibrierungs-Editor dieses Videos wieder öffnen. Speichern Sie das Asset, um sie dauerhaft zu sichern und für eine Kalibrierung zu nutzen.",
-      "discard_hint": "Verwirft die ungespeicherten Änderungen: zurück zum gespeicherten Asset bzw. zum Asset-Menü bei einem neuen."
     }
   },
   "position_data": {
@@ -313,6 +308,8 @@
       "offset": "Versatz festlegen",
       "mirror_xy": "XY-Koordinaten spiegeln",
       "area_size": "Feldgröße",
+      "play_area": "Ausgewählte Spielfläche",
+      "limit_to_play_area": "Auf Spielfläche begrenzen",
       "set_zones": {
         "title": "Zonen festlegen",
         "longitudinal": "Längs",
@@ -402,8 +399,10 @@
       "display_mode": {
         "title": "Anzeigemodus",
         "heatmap": "Heatmap",
-        "movement": "Bewegung"
-      }
+        "movement": "Bewegung",
+        "average": "Ø-Position"
+      },
+      "show_spread": "Streuung anzeigen"
     },
     "events": {
       "no_events": "Keine Events im ausgewählten Zeitraum.",
@@ -835,6 +834,52 @@
         },
         "file_name": "kpi_aggregiert_daten"
       },
+      "pdf_report": {
+        "export_name": "PDF-Report",
+        "file_name": "report",
+        "include_team_summary": "Team-Übersicht",
+        "include_top_lists": "Top-Listen",
+        "include_player_tables": "Spielertabellen",
+        "title": "Analyse-Report",
+        "no_data": "Für die gewählten Teams und den Zeitraum liegen keine Metriken vor.",
+        "info": {
+          "time_range": "Zeitraum",
+          "play_area": "Spielfeldbereich",
+          "play_area_limited": "auf den Spielbereich des Pitch-Filters begrenzt",
+          "play_area_full": "gesamtes Spielfeld",
+          "created": "Erstellt am {date}"
+        },
+        "sections": {
+          "team_summary": "Team-Übersicht",
+          "top_lists": "Top {n}",
+          "player_tables": "KPIs pro Spieler",
+          "average_positions": "Durchschnittspositionen",
+          "heatmaps": "Heatmaps",
+          "movement": "Bewegung"
+        },
+        "summary": {
+          "kpi": "Metrik",
+          "total_or_max": "Summe / Max.",
+          "average": "Ø pro Spieler",
+          "player_count": "Spieler"
+        },
+        "player": {
+          "number": "Nr.",
+          "name": "Name",
+          "player": "Spieler"
+        },
+        "kpi": {
+          "distance": "Distanz [m]",
+          "velocity_max": "V",
+          "equivalent_distance": "Äquiv. Distanz [m]",
+          "metabolic_work": "Met. Arbeit [J/kg]",
+          "centroid_distance_max": "Zentroiddist."
+        },
+        "include_average_positions": "Durchschnittspositionen",
+        "include_heatmaps": "Heatmaps pro Team",
+        "average_hint": "Blassere Punkte: kürzere Einsatzzeit.",
+        "include_movement": "Bewegung pro Team"
+      },
       "json": {
         "export_name": "JSON"
       },
@@ -1124,7 +1169,19 @@
         "action_bystander": "Als Zuschauer markieren",
         "action_remove": "Entfernen"
       },
-      "restart_hint": "Der neue Run ersetzt diesen: Sobald er in der Warteschlange ist, wird der bisherige Run mit seinen Ergebnissen und allem, was daraus berechnet wurde, gelöscht."
+      "restart_hint": "Der neue Run ersetzt diesen: Sobald er in der Warteschlange ist, wird der bisherige Run mit seinen Ergebnissen und allem, was daraus berechnet wurde, gelöscht.",
+      "restart_hint_finished": "Ersetzen löscht diesen Run mit seinen Ergebnissen und allem, was daraus berechnet wurde; ein neuer Run lässt ihn bestehen.",
+      "restart_error": {
+        "run_finished": "Ein abgeschlossener Run kann nicht neu gestartet werden. Starte stattdessen einen neuen Run mit den geänderten Einstellungen.",
+        "run_has_dependents": "Andere Runs, die noch berechnet werden, verwenden die Ergebnisse dieses Runs. Warte, bis sie fertig sind, oder lösche sie zuerst.",
+        "restart_needs_uploads": "Dieser Run wurde mit hochgeladenen Dateien gestartet. Starte ihn über sein Formular mit den Dateien neu.",
+        "not_restartable": "Die Parameter dieses Runs wurden nicht gespeichert, daher kann er nicht neu gestartet werden.",
+        "plugin_unavailable": "Dieses Plugin kann gerade nicht ausgeführt werden.",
+        "plugin_not_started": "Der neue Run konnte nicht gestartet werden; der bisherige Run bleibt erhalten.",
+        "not_exist": "Der Run existiert nicht mehr.",
+        "validation_error": "Einige Parameter sind ungültig.",
+        "other": "Der Run konnte nicht neu gestartet werden ({type})."
+      }
     },
     "shortcut": {
       "title": "Kurzbefehle",
@@ -1322,7 +1379,6 @@
         "segment": "Segmente"
       },
       "required": "{current} / {required} gesetzt (mindestens {required} {type} erforderlich).",
-      "placement_hint": "Verteilen Sie die Punkte über das ganze Bild und setzen Sie sie nicht alle auf eine Linie; je mehr Punkte, desto genauer die Kalibrierung.",
       "create": {
         "title": "Kalibrierungs-Asset erstellen",
         "sport": "Sportart auswählen",
@@ -1339,6 +1395,11 @@
       "update": {
         "title": "Kalibrierungs-Asset aktualisieren",
         "success": "Kalibrierungs-Asset erfolgreich aktualisiert"
+      },
+      "leave": {
+        "title": "Ungespeicherte Änderungen",
+        "text": "Das Kalibrierungs-Asset hat noch nicht gespeicherte Änderungen. Vor dem Verlassen speichern oder verlassen und verwerfen?",
+        "discard": "Ohne Speichern verlassen"
       },
       "delete": {
         "success": "Kalibrierungs-Asset erfolgreich gelöscht"
@@ -1395,8 +1456,7 @@
         "sport": "Sportart auswählen",
         "area_size": "Feldgröße auswählen",
         "uploaded_position_data": "Hochgeladene Positionsdaten auswählen",
-        "pitch_filter": "Spielfeld-Filter auswählen (optional)",
-        "pitch_filter_hint": "Nur Läufe über den gewählten Object-Tracker-Lauf; wird nach der Team-Zuordnung angewendet."
+        "pitch_filter": "Spielfeld-Filter auswählen (optional)"
       },
       "rename": {
         "title": "Positionsdaten umbenennen",

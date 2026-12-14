@@ -17,8 +17,8 @@ def video(alice):
     return make_video(alice)
 
 
-def restart(client, run_id, parameters=None):
-    body = {"plugin_run_id": run_id}
+def restart(client, run_id, parameters=None, **extra):
+    body = {"plugin_run_id": run_id, **extra}
     if parameters is not None:
         body["parameters"] = parameters
     return client.post("/plugin/run/restart", json.dumps(body), content_type="application/json")
@@ -89,7 +89,7 @@ def test_a_failed_or_interrupted_run_can_be_restarted(client, video, enqueued_ta
 
 
 def test_a_finished_run_is_not_restarted(client, video, enqueued_tasks, cancel_messages):
-    """Its results would be deleted; running it again with other settings is plugin/run/new."""
+    """Its results would be deleted: only with replace_finished."""
     old = new_run(client, "team_clustering", video, {"K": 3})
     PluginRun.objects.filter(id=old.id).update(status=PluginRun.STATUS_DONE)
     enqueued_tasks.clear()
@@ -99,6 +99,19 @@ def test_a_finished_run_is_not_restarted(client, video, enqueued_tasks, cancel_m
     assert (r.status_code, r.json()["type"]) == (409, "run_finished")
     assert PluginRun.objects.filter(id=old.id).exists()
     assert enqueued_runs(enqueued_tasks) == []
+
+
+def test_a_finished_run_is_replaced_with_replace_finished(client, video, enqueued_tasks, cancel_messages):
+    """The user chose to replace it: the new run is queued, the finished one deleted."""
+    old = new_run(client, "team_clustering", video, {"K": 3})
+    PluginRun.objects.filter(id=old.id).update(status=PluginRun.STATUS_DONE)
+    enqueued_tasks.clear()
+
+    r = restart(client, old.id.hex, {"K": 4}, replace_finished=True)
+
+    assert r.status_code == 200
+    assert not PluginRun.objects.filter(id=old.id).exists()
+    assert len(enqueued_runs(enqueued_tasks)) == 1
 
 
 def test_given_parameters_are_applied_over_the_submitted_ones(client, video, enqueued_tasks, cancel_messages):

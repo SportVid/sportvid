@@ -136,6 +136,29 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     }
   };
 
+  // Starts a run again with `parameters` (as `submit` takes them, files excluded) applied over the ones it was
+  // submitted with; the backend deletes the old run once the new one is queued and refuses runs others still
+  // depend on, and DONE runs unless `replaceFinished` (plugin/run/restart, docs/components/backend/plugin-runs.md).
+  const restart = async ({ pluginRunId, parameters = [], replaceFinished = false }) => {
+    const jsonParameters = {};
+    parameters.forEach((p) => {
+      if (!("file" in p)) jsonParameters[p.name] = p.value;
+    });
+    try {
+      const res = await axios.post(`${config.API_LOCATION}/plugin/run/restart`, {
+        plugin_run_id: pluginRunId,
+        parameters: jsonParameters,
+        replace_finished: replaceFinished,
+      });
+      if (res.data.entry) updateAll([res.data.entry]);
+      deleteItems([pluginRunId]);
+      return res.data;
+    } catch (error) {
+      console.error("Failed to restart the plugin run:", error);
+      return errorBody(error);
+    }
+  };
+
   // Names of the plugins that can run now (backend/plugin_catalogue.py), or null if the
   // backend cannot tell; callers then offer every plugin.
   const fetchAvailable = async () => {
@@ -292,8 +315,6 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     plugin = null,
     videoId = null,
     ids = [],
-    // no "deleted" message (a restart replacing its old run)
-    quiet = false,
   } = {}) => {
     let pluginList = [];
 
@@ -319,7 +340,7 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
       deleteItems(pluginList);
       if (all) {
         pluginRunDeleteAllSuccess.value = true;
-      } else if (!quiet) {
+      } else {
         pluginRunDeleteSelectedSuccess.value = true;
       }
     } catch (err) {
@@ -338,6 +359,7 @@ export const usePluginRunStore = defineStore("pluginRun", () => {
     openStatusModal,
     forVideo,
     submit,
+    restart,
     fetchAll,
     fetchForVideo,
     loadResultsForRun,

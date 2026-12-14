@@ -79,8 +79,6 @@
                           item-value="id"
                           clearable
                           :label="$t('modal.position_data.select.pitch_filter')"
-                          :hint="$t('modal.position_data.select.pitch_filter_hint')"
-                          persistent-hint
                           variant="underlined"
                           class="mb-2"
                         />
@@ -439,7 +437,7 @@ const confirmSelection = async (calibrationAssetId, trackerPluginId, positionDat
     visualizationStore.loadKpiData(positionDataId);
   }
 
-  topViewStore.onSportChange(topViewStore.currentSport.title, areaSize);
+  topViewStore.selectAreaSize(areaSize);
   dialog.value = false;
 };
 

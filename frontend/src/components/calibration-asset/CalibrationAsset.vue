@@ -503,7 +503,8 @@
       <v-menu location="top center">
         <template #activator="{ props }">
           <v-btn v-bind="props" size="small" data-tour="calibration-asset-btn">
-            {{ $t("calibration_asset.title") }}
+            <!-- "*": unsaved edits, here as well as on Save/Update, so it shows without opening the menu -->
+            {{ $t("calibration_asset.title") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
           </v-btn>
         </template>
 
@@ -520,7 +521,7 @@
             @click="showModalCalibrationAssetSave = true"
           >
             <v-list-item-title>
-              {{ $t("calibration_asset.save") }}
+              {{ $t("calibration_asset.save") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
             </v-list-item-title>
           </v-list-item>
 
@@ -530,7 +531,7 @@
             @click="showModalCalibrationAssetUpdate = true"
           >
             <v-list-item-title>
-              {{ $t("calibration_asset.update") }}
+              {{ $t("calibration_asset.update") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
             </v-list-item-title>
           </v-list-item>
           <v-list-item class="menu-item" @click="showModalCalibrationAssetSelect = true">
@@ -556,6 +557,7 @@
         v-if="showModalCalibrationAssetUpdate"
         v-model="showModalCalibrationAssetUpdate"
       />
+      <ModalCalibrationAssetLeave @save="openSaveModal" />
 
       <v-menu v-model="showMarkerTypeMenu" location="top" :close-on-content-click="false">
         <template #activator="{ props }">
@@ -694,12 +696,12 @@
         </v-list>
       </v-menu>
 
-      <!-- Where the camera stands and what it sees, in a view of its own (only with a camera pose,
-           i.e. a calibration with a lens) -->
+      <!-- Where the camera stands and what it sees, in a view of its own: only shown with a camera
+           pose, i.e. once a calibration with a lens has run for the selected asset -->
       <v-btn
+        v-if="calibrationAssetStore.cameraPose"
         size="small"
         prepend-icon="mdi-cctv"
-        :disabled="!calibrationAssetStore.cameraPose"
         @click="showModalCameraView = true"
       >
         {{ $t("calibration_asset.camera_view.button") }}
@@ -707,26 +709,6 @@
       <ModalCameraView v-if="showModalCameraView" v-model="showModalCameraView" />
 
       <AnnotationQualityMeter />
-
-      <!-- Unsaved edits are kept in the browser (a draft per video) until saved and come back
-           when the editor is opened again: says so, and offers to drop them. -->
-      <div
-        v-if="calibrationAssetStore.isAssetEdited"
-        class="text-caption text-medium-emphasis d-flex align-center mx-2"
-        :title="$t('calibration_asset.draft.unsaved_hint')"
-      >
-        <v-icon size="small" class="mr-1">mdi-content-save-alert-outline</v-icon>
-        {{ $t("calibration_asset.draft.unsaved") }}
-        <v-btn
-          size="x-small"
-          variant="text"
-          class="ml-1"
-          :title="$t('calibration_asset.draft.discard_hint')"
-          @click="calibrationAssetStore.discardDraft()"
-        >
-          {{ $t("calibration_asset.draft.discard") }}
-        </v-btn>
-      </div>
 
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
         <div class="text-caption coords-live">
@@ -785,6 +767,7 @@ import ModalCalibrationAssetSave from "@/components/calibration-asset/ModalCalib
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";
 import ModalCalibrationAssetUpdate from "@/components/calibration-asset/ModalCalibrationAssetUpdate.vue";
 import ModalCameraView from "@/components/calibration-asset/ModalCameraView.vue";
+import ModalCalibrationAssetLeave from "@/components/calibration-asset/ModalCalibrationAssetLeave.vue";
 
 const topViewStore = useTopViewStore();
 const calibrationAssetStore = useCalibrationAssetStore();
@@ -877,6 +860,11 @@ const showModalCalibrationAssetSave = ref(false);
 const showModalCalibrationAssetSelect = ref(false);
 const showModalCalibrationAssetUpdate = ref(false);
 const showModalCameraView = ref(false);
+// "Save" in the leave dialog: Update for a saved asset, Save for a new one, as in the asset menu
+const openSaveModal = () => {
+  if (calibrationAssetStore.calibrationAssetId) showModalCalibrationAssetUpdate.value = true;
+  else showModalCalibrationAssetSave.value = true;
+};
 
 const toSvgX = (relX) =>
   relX * (topViewStore.topViewSize.width * topViewStore.currentSport.areas.full.widthRel) +

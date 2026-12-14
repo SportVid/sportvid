@@ -169,11 +169,10 @@ class PluginRunDelete(ApiView):
 class PluginRunRestart(ApiView):
     """Stop a run and start its plugin again with adjusted parameters (docs/components/backend/plugin-runs.md, Restart).
 
-    Body: {"plugin_run_id", "parameters"?}; without "parameters" the run's submitted ones are reused.
+    Body: {"plugin_run_id", "parameters"?, "replace_finished"?}; without "parameters" the run's submitted ones are
+    reused; a DONE run is only replaced with "replace_finished": true.
     Answers like plugin/run/new, plus "replaced_plugin_run_id".
     """
-
-    legacy_errors = False
 
     def post(self, request):
         parameters = request.data.get("parameters")
@@ -185,7 +184,9 @@ class PluginRunRestart(ApiView):
             return error_response("not_exist")
 
         try:
-            result = restart_plugin_run(run, request.user, parameters)
+            result = restart_plugin_run(
+                run, request.user, parameters, replace_finished=request.data.get("replace_finished") is True
+            )
         except RestartRefused as refused:
             return error_response(refused.type, **refused.fields)
         except serializers.ValidationError as e:

@@ -8,12 +8,18 @@ import { usePositionDataStore } from "./position_data";
 import { usePosdataWorkerStore } from "@/stores/posdata_worker";
 import { usePlayerStore } from "@/stores/player";
 import { useVisualizationStore } from "@/stores/visualization";
+import {
+  renderHeatmapImage,
+  renderMovementImage,
+  renderAveragePositionsImage,
+  downloadReport,
+} from "@/plugins/pdf_report";
 
 export const useExportStore = defineStore("export", () => {
   const topViewStore = useTopViewStore();
   const positionDataStore = usePositionDataStore();
 
-  const { t, te } = useI18n();
+  const { t, te, locale } = useI18n();
 
   const isLoading = ref(false);
 
@@ -22,7 +28,12 @@ export const useExportStore = defineStore("export", () => {
     isLoading.value = true;
 
     const formData = new FormData();
-    if (format !== "positions_csv" && format !== "kpi_csv" && format !== "kpi_aggregated_csv") {
+    if (
+      format !== "positions_csv" &&
+      format !== "kpi_csv" &&
+      format !== "kpi_aggregated_csv" &&
+      format !== "pdf_report"
+    ) {
       formData.append("format", format);
       let jsonParameters = [];
       parameters.forEach((p) => {
@@ -43,6 +54,8 @@ export const useExportStore = defineStore("export", () => {
         exportKpiData(parameters, videoId);
       } else if (format === "kpi_aggregated_csv") {
         exportKpiDataAggregated(parameters, videoId);
+      } else if (format === "pdf_report") {
+        await exportPdfReport(parameters, videoId);
       } else {
         const res = await axios.post(`${config.API_LOCATION}/video/export`, formData, {
           headers: { "Content-Type": "multipart/form-data" },
@@ -426,6 +439,169 @@ export const useExportStore = defineStore("export", () => {
     link.click();
   };
 
+  // PDF report: the KPI tab's aggregation (whole pitch, cut to the pitch filter's play area when the view is
+  // limited to it) per selected team, plus one heatmap per team. Layout in plugins/pdf_report.js.
+  const FULL_PITCH_ZONE = { x0: 0, y0: 0, x1: 1, y1: 1 };
+
+  const exportPdfReport = async (parameters, videoId) => {
+    const visualizationStore = useVisualizationStore();
+    const playerStore = usePlayerStore();
+    const posdataWorkerStore = usePosdataWorkerStore();
+    const param = (name, fallback) => parameters.find((p) => p.name === name)?.value ?? fallback;
+
+    const selectedTeams = param("kpi_team", []);
+    const frameKeys = topViewStore.sortedFrameKeys;
+    const startMs = param("kpi_start_frame", frameKeys[0] ?? 0);
+    const endMs = param("kpi_end_frame", frameKeys[frameKeys.length - 1] ?? 0);
+    const sections = {
+      teamSummary: param("include_team_summary", true),
+      topLists: param("include_top_lists", true),
+      playerTables: param("include_player_tables", true),
+      averagePositions: param("include_average_positions", true),
+      heatmaps: param("include_heatmaps", true),
+      movement: param("include_movement", true),
+    };
+
+    const meta = topViewStore.metaDataTopView;
+    const playArea = toRaw(topViewStore.limitedPlayArea);
+    const players = topViewStore.precomputedPlayerList.filter((p) =>
+      selectedTeams.includes(p.teamId)
+    );
+    const posData = topViewStore.getSubsetObject(startMs, endMs);
+
+    const kpiData = toRaw(visualizationStore.kpiData);
+    const aggregated =
+      kpiData && Object.keys(kpiData).length
+        ? await posdataWorkerStore.calcKpiAggregation(
+            kpiData,
+            posData,
+            players.map((p) => p.playerId),
+            startMs,
+            endMs,
+            [FULL_PITCH_ZONE],
+            visualizationStore.kpiFramerate || 25,
+            playArea
+          )
+        : [];
+    const kpiByPlayer = Object.fromEntries(aggregated.map((item) => [item.player_id, item]));
+
+    const velocityKmh = visualizationStore.kpiVelocityUnit === "kmh";
+    const area = topViewStore.currentSport.areas?.[topViewStore.currentAreaSize] ?? {};
+    const rawCrop = toRaw(area.templateCrop);
+    const cropPct = rawCrop
+      ? { x: [rawCrop.x[0], rawCrop.x[1]], y: [rawCrop.y[0], rawCrop.y[1]] }
+      : { x: [0, 1], y: [0, 1] };
+
+    // Average positions of every reported player at once, drawn per team below (without spread
+    // ellipses: the report keeps to dots).
+    const averageItems =
+      sections.averagePositions && players.length
+        ? await posdataWorkerStore.calcAveragePositions(
+            posData,
+            players.map((p) => p.playerId),
+            startMs,
+            endMs,
+            cropPct,
+            playArea
+          )
+        : [];
+
+    const teams = [];
+    for (const teamId of selectedTeams) {
+      const teamPlayers = players.filter((p) => p.teamId === teamId);
+      // Heatmap and movement draw the same positions.
+      let heatmap = null;
+      let movement = null;
+      if ((sections.heatmaps || sections.movement) && teamPlayers.length) {
+        const points = await posdataWorkerStore.calcHeatmapPoints(
+          posData,
+          teamPlayers.map((p) => p.playerId),
+          startMs,
+          endMs,
+          cropPct,
+          playArea
+        );
+        const pitch = {
+          imageUrl: topViewStore.currentSport.areaImage,
+          area,
+          mirror: topViewStore.mirrorXY,
+          points,
+          playArea,
+        };
+        if (sections.heatmaps) heatmap = await renderHeatmapImage(pitch);
+        if (sections.movement) {
+          movement = await renderMovementImage({
+            ...pitch,
+            colorOf: (tid) => visualizationStore.getTeamColor(tid),
+          });
+        }
+      }
+      const teamAverageItems = averageItems.filter((it) => it.team_id === teamId);
+      const averagePositions = teamAverageItems.length
+        ? await renderAveragePositionsImage({
+            imageUrl: topViewStore.currentSport.areaImage,
+            area,
+            mirror: topViewStore.mirrorXY,
+            playArea,
+            items: teamAverageItems,
+            colorOf: (tid) => visualizationStore.getTeamColor(tid),
+            labelOf: (it) => topViewStore.getEntityNumber(it.player_id, it.team_id),
+            showSpread: false,
+          })
+        : null;
+      teams.push({
+        id: teamId,
+        averagePositions,
+        name: topViewStore.getTeamDisplayName(teamId),
+        color: visualizationStore.getTeamColor(teamId),
+        heatmap,
+        movement,
+        players: teamPlayers.map((p) => {
+          const kpi = kpiByPlayer[p.playerId] ?? {};
+          return {
+            number: topViewStore.getEntityNumber(p.playerId, teamId),
+            name: meta?.player_ids?.[p.playerId]?.name || "",
+            distance: kpi.distance ?? null,
+            velocity_max:
+              kpi.velocity_max != null ? kpi.velocity_max * (velocityKmh ? 3.6 : 1) : null,
+            equivalent_distance: kpi.equivalent_distance ?? null,
+            metabolic_work: kpi.metabolic_work ?? null,
+            centroid_distance_max: kpi.centroid_distance_max ?? null,
+          };
+        }),
+      });
+    }
+
+    const report = {
+      videoName: playerStore.videoName,
+      createdAtText: t("modal.export.pdf_report.info.created", {
+        date: new Date().toLocaleDateString(locale.value, {
+          day: "2-digit",
+          month: "long",
+          year: "numeric",
+        }),
+      }),
+      startMs,
+      endMs,
+      playAreaLimited: !!playArea,
+      velocityUnitLabel: velocityKmh ? "km/h" : "m/s",
+      teams,
+      sections,
+    };
+    const fmt = (value, digits) =>
+      value.toLocaleString(locale.value, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+    const teamSuffix = teams.map((team) => team.name).join("-").replace(/[\s/\\]+/g, "_");
+    await downloadReport(
+      report,
+      t,
+      fmt,
+      `${t("modal.export.pdf_report.file_name")}_${videoId}_${teamSuffix || "all"}.pdf`
+    );
+  };
+
   const exportTimelineData = (data, videoId) => {
     if (data.extension === "zip") {
       const filecontent = Buffer.from(data.file, "base64");
@@ -444,6 +620,7 @@ export const useExportStore = defineStore("export", () => {
   };
 
   return {
+    isLoading,
     exportData,
     selectablePositionDataAttributes,
     selectableKpiAttributes,

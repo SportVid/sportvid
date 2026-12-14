@@ -171,7 +171,8 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
   /**
    * Calculate heatmap/movement points in the Web Worker.
    */
-  async function calcHeatmapPoints(posData, playerIds, startFrame, endFrame, cropPct) {
+  // playArea: null, or a convex polygon (plugins/play_area.js) the points must lie in.
+  async function calcHeatmapPoints(posData, playerIds, startFrame, endFrame, cropPct, playArea = null) {
     isCalculating.value = true;
     try {
       const subset = extractRange(posData, startFrame, endFrame);
@@ -183,6 +184,30 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
         startFrame,
         endFrame,
         cropPct,
+        playArea,
+      });
+    } finally {
+      isCalculating.value = false;
+    }
+  }
+
+  /**
+   * Mean position, spread and time share per player in the Web Worker (side switches between game
+   * sections normalised to the first section). Returns [{ player_id, team_id, x, y, cov_xx, cov_yy,
+   * cov_xy, share }], x/y relative to the area given by cropPct.
+   */
+  async function calcAveragePositions(posData, playerIds, startFrame, endFrame, cropPct, playArea = null) {
+    isCalculating.value = true;
+    try {
+      const subset = extractRange(posData, startFrame, endFrame);
+      return await sendToWorker({
+        type: "CALC_AVERAGE_POSITIONS",
+        posData: subset,
+        playerIds: Array.from(playerIds),
+        startFrame,
+        endFrame,
+        cropPct,
+        playArea,
       });
     } finally {
       isCalculating.value = false;
@@ -234,7 +259,17 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
    * Calculate KPI aggregation in the Web Worker.
    * Offloads the heavy iteration of 135k+ KPI frames to a background thread.
    */
-  async function calcKpiAggregation(kpiData, posData, selectedPlayerIds, startMs, endMs, zones, kpiFramerate) {
+  // playArea: null, or a convex polygon (plugins/play_area.js) a position must also lie in to count.
+  async function calcKpiAggregation(
+    kpiData,
+    posData,
+    selectedPlayerIds,
+    startMs,
+    endMs,
+    zones,
+    kpiFramerate,
+    playArea = null
+  ) {
     isCalculating.value = true;
     try {
       const kpiSubset = extractRange(kpiData, startMs, endMs);
@@ -249,6 +284,7 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
         endMs,
         zones,
         kpiFramerate,
+        playArea,
       });
     } finally {
       isCalculating.value = false;
@@ -277,6 +313,7 @@ export const usePosdataWorkerStore = defineStore("posdataWorker", () => {
     calcRunningDistances,
     calcHeatmapPoints,
     calcKpiAggregation,
+    calcAveragePositions,
     exportPositionsCSV,
     exportRunningDistanceCSV,
   };

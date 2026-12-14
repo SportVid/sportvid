@@ -72,6 +72,24 @@
                   </tab-window-icon>
                 </v-list-item-title>
               </v-list-item>
+              <!-- the applied pitch filter's play area limits view and KPIs (stores/top_view.js limitToPlayArea) -->
+              <v-list-item
+                class="menu-item"
+                :disabled="!topViewStore.activePlayArea"
+                @click="topViewStore.limitToPlayArea = !topViewStore.limitToPlayArea"
+              >
+                <v-list-item-title class="d-flex justify-space-between">
+                  {{ $t("position_data.display_settings.limit_to_play_area") }}
+                  <tab-window-icon
+                    :class="{
+                      'text-disabled': !topViewStore.limitedPlayArea,
+                      'text-red': !!topViewStore.limitedPlayArea,
+                    }"
+                  >
+                    mdi-check
+                  </tab-window-icon>
+                </v-list-item-title>
+              </v-list-item>
 
               <v-divider />
 
@@ -347,9 +365,11 @@
 
                 <ZoneSelectorPicker
                   v-model="selectedZones"
+                  v-model:limit-to-play-area="topViewStore.limitToPlayArea"
                   :sport="topViewStore.currentSport"
                   :area-size="topViewStore.currentAreaSize"
                   :mirror-x-y="topViewStore.mirrorXY"
+                  :play-area="topViewStore.activePlayArea"
                 />
               </v-menu>
 
@@ -711,6 +731,7 @@
         :playerOptions="playerOptions"
         :playerColors="playerColors"
         :selectedZones="selectedZones"
+        :playArea="kpiPlayArea"
         :velocityUnit="velocityUnit"
       />
 
@@ -955,6 +976,8 @@ watch(
     selectedZones.value = _defaultZonesForSport(newKey);
   }
 );
+// The pitch filter's play area the zones are cut to (topViewStore.limitToPlayArea), null for none.
+const kpiPlayArea = computed(() => topViewStore.limitedPlayArea);
 
 // Maps kpi_names (from kpi_computation meta_data) → display options per view mode.
 const KPI_CONFIG = {
@@ -1281,7 +1304,8 @@ const _triggerKpiCalc = debounce(async () => {
       startMs,
       endMs,
       toRaw(selectedZones.value),
-      visualizationStore.kpiFramerate || 25
+      visualizationStore.kpiFramerate || 25,
+      toRaw(kpiPlayArea.value)
     );
     kpiItems.value = result;
   } catch (err) {
@@ -1295,6 +1319,7 @@ watch(
     selectedStartFrame,
     selectedEndFrame,
     selectedZones,
+    kpiPlayArea,
     () => visualizationStore.kpiData,
   ],
   () => _triggerKpiCalc(),

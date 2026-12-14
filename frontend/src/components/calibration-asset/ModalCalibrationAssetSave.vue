@@ -31,10 +31,6 @@
           </v-btn>
         </div>
 
-        <!-- Collinear or clustered points give a poor fit even when the minimum count is met. -->
-        <div class="text-caption text-grey text-center mb-1">
-          {{ $t("modal.calibration_asset.placement_hint") }}
-        </div>
         <div
           v-if="!calibrationAssetStore.allAssetObjectsValid"
           class="text-caption text-error text-center"

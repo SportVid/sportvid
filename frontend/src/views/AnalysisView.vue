@@ -46,7 +46,7 @@
                 size="small"
                 prepend-icon="mdi-close"
                 class="calibration-close-btn"
-                @click="calibrationAssetStore.calibrationMode = false"
+                @click="calibrationAssetStore.requestLeave(exitCalibration)"
               >
                 {{ $t("button.exit") }}
               </v-btn>
@@ -129,7 +129,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useVideoStore } from "@/stores/video";
 import { usePlayerStore } from "@/stores/player";
@@ -463,6 +463,21 @@ function onEntryClick(event) {
   }
   dashboardStore.toggleEditMode();
 }
+
+// Unsaved calibration edits: Exit, another page or another video ask first (dialog in
+// CalibrationAsset.vue). "Leave without saving" resets the editor and then repeats the navigation,
+// which passes this guard because nothing is edited any more.
+const router = useRouter();
+const exitCalibration = () => {
+  calibrationAssetStore.calibrationMode = false;
+};
+const guardCalibrationLeave = (to) => {
+  if (!calibrationAssetStore.needsLeaveConfirm()) return true;
+  calibrationAssetStore.pendingLeave = () => router.push(to.fullPath);
+  return false;
+};
+onBeforeRouteLeave(guardCalibrationLeave);
+onBeforeRouteUpdate(guardCalibrationLeave);
 
 onBeforeUnmount(() => {
   window.removeEventListener("pointermove", onEntryPointerMove);

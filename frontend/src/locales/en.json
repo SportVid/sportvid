@@ -90,7 +90,8 @@
     "exit": "Exit",
     "add": "Add",
     "cancel_and_delete": "Cancel & Delete",
-    "restart_plugin": "Restart"
+    "restart_plugin": "Restart",
+    "replace_plugin_run": "Replace"
   },
   "field": {
     "required": "This field is required."
@@ -325,12 +326,6 @@
         "spread": "spread the points over more of the image (at least {spread} % of the frame), including near the edges and close to the camera"
       },
       "top": "Enough points, well spread: the lens and the pitch should be pinned down well."
-    },
-    "draft": {
-      "discard": "Discard",
-      "unsaved": "Unsaved, kept in this browser",
-      "unsaved_hint": "Your changes are kept in this browser until you save the asset: leaving the video, a reload or a closed tab does not lose them, and they come back when you open the calibration editor of this video again. Save the asset to keep them for good and to use them in a calibration.",
-      "discard_hint": "Drops the unsaved changes: back to the saved asset, or to the asset menu for a new one."
     }
   },
   "position_data": {
@@ -366,6 +361,8 @@
       "offset": "Set offset",
       "mirror_xy": "Mirror XY coordinates",
       "area_size": "Area size",
+      "play_area": "Selected play area",
+      "limit_to_play_area": "Limit to play area",
       "set_zones": {
         "title": "Set Zones",
         "longitudinal": "Longitudinal",
@@ -455,8 +452,10 @@
       "display_mode": {
         "title": "Display mode",
         "heatmap": "Heatmap",
-        "movement": "Movement"
-      }
+        "movement": "Movement",
+        "average": "Avg. position"
+      },
+      "show_spread": "Show spread"
     },
     "events": {
       "no_events": "No events in the selected time range.",
@@ -888,6 +887,52 @@
         },
         "file_name": "kpi_aggregated_data"
       },
+      "pdf_report": {
+        "export_name": "PDF report",
+        "file_name": "report",
+        "include_team_summary": "Team summary",
+        "include_top_lists": "Top lists",
+        "include_player_tables": "Player tables",
+        "title": "Analysis report",
+        "no_data": "There are no metrics for the selected teams and time range.",
+        "info": {
+          "time_range": "Time range",
+          "play_area": "Pitch area",
+          "play_area_limited": "limited to the pitch filter's play area",
+          "play_area_full": "whole pitch",
+          "created": "Created on {date}"
+        },
+        "sections": {
+          "team_summary": "Team summary",
+          "top_lists": "Top {n}",
+          "player_tables": "KPIs per player",
+          "average_positions": "Average positions",
+          "heatmaps": "Heatmaps",
+          "movement": "Movement"
+        },
+        "summary": {
+          "kpi": "Metric",
+          "total_or_max": "Total / max",
+          "average": "Avg. per player",
+          "player_count": "Players"
+        },
+        "player": {
+          "number": "No.",
+          "name": "Name",
+          "player": "Player"
+        },
+        "kpi": {
+          "distance": "Distance [m]",
+          "velocity_max": "V",
+          "equivalent_distance": "Equiv. distance [m]",
+          "metabolic_work": "Met. work [J/kg]",
+          "centroid_distance_max": "Centroid dist."
+        },
+        "include_average_positions": "Average positions",
+        "include_heatmaps": "Heatmap per team",
+        "average_hint": "Paler dots: less time on the pitch.",
+        "include_movement": "Movement per team"
+      },
       "json": {
         "export_name": "JSON"
       },
@@ -1177,7 +1222,19 @@
         "action_bystander": "Mark as bystanders",
         "action_remove": "Remove"
       },
-      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them."
+      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them.",
+      "restart_hint_finished": "Replace deletes this run together with its results and everything computed from them; a new run keeps it.",
+      "restart_error": {
+        "run_finished": "A finished run can't be restarted. Start a new run with the changed settings instead.",
+        "run_has_dependents": "Other runs still being computed use this run's results. Wait for them or delete them first.",
+        "restart_needs_uploads": "This run was started with uploaded files. Start it again from its form with the files.",
+        "not_restartable": "This run's parameters were not recorded, so it can't be restarted.",
+        "plugin_unavailable": "This plugin can't run at the moment.",
+        "plugin_not_started": "The new run could not be started; the previous run is kept.",
+        "not_exist": "The run no longer exists.",
+        "validation_error": "Some parameters are invalid.",
+        "other": "The run could not be restarted ({type})."
+      }
     },
     "shortcut": {
       "title": "Shortcuts",
@@ -1375,7 +1432,6 @@
         "segment": "segments"
       },
       "required": "{current} / {required} set (at least {required} {type} required).",
-      "placement_hint": "Spread the points over the whole image and don't place them all on one line; the more points, the more accurate the calibration.",
       "create": {
         "title": "Create Calibration Asset",
         "sport": "Select sport",
@@ -1392,6 +1448,11 @@
       "update": {
         "title": "Update Calibration Asset",
         "success": "Calibration Asset successfully updated"
+      },
+      "leave": {
+        "title": "Unsaved changes",
+        "text": "The calibration asset has changes that are not saved yet. Save them before leaving, or leave and drop them?",
+        "discard": "Leave without saving"
       },
       "delete": {
         "success": "Calibration Asset successfully deleted"
@@ -1448,8 +1509,7 @@
         "sport": "Select sport",
         "area_size": "Select area size",
         "uploaded_position_data": "Select uploaded position data",
-        "pitch_filter": "Select pitch filter (optional)",
-        "pitch_filter_hint": "Only runs over the selected Object Tracker run; applied after the team assignment."
+        "pitch_filter": "Select pitch filter (optional)"
       },
       "rename": {
         "title": "Rename Position Data",

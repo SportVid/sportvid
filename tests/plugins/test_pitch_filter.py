@@ -246,6 +246,7 @@ def test_task_writes_the_filtered_tracklets_as_a_new_result(video):
     assert teams == {ON_PITCH: TEAM, BEYOND_TOUCH_LINE: BYSTANDER, OFF_ONCE: TEAM, BALL: 0, REFEREE: 2}
     assert meta["video"] == {"fps": 25.0, "h": 1080, "w": 1920}
     assert meta["player_ids"]["2"]["team_id"] == BYSTANDER and meta["player_ids"]["1"]["team_id"] == TEAM
+    assert meta["play_area"] is None  # the whole pitch
 
 
 def test_task_fails_with_a_reason_for_a_calibration_that_was_never_computed(video):
@@ -278,7 +279,10 @@ def test_task_filters_by_the_play_area(video):
     result = PluginRunResult.objects.get(plugin_run=run, type=PluginRunResult.TYPE_BBOXES)
     with DataManager("/predictions/").load(result.data_id) as data:
         teams = {r[0]: r[1] for rows in json.loads(data.bboxes).values() for r in rows}
+        play_area = json.loads(data.meta_data)["play_area"]
     assert (teams[ON_PITCH], teams[BEYOND_TOUCH_LINE], teams[OFF_ONCE]) == (BYSTANDER, BYSTANDER, TEAM)
+    # the hull in relative pitch coordinates, for the frontend's area size and zone selection
+    assert sorted(map(tuple, np.round(play_area, 6))) == sorted((p["x"], p["y"]) for p in RIGHT_HALF)
 
 
 def test_task_filters_by_a_play_area_clicked_on_the_video(video):

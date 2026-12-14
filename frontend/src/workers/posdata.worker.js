@@ -88,6 +88,16 @@ function isInAnyZone(x, y, zones) {
   return false;
 }
 
+// Whether (x, y) lies in the convex polygon [{x, y}] (plugins/play_area.js isInPlayArea), its border included.
+function isInPlayArea(polygon, x, y) {
+  for (var i = 0; i < polygon.length; i++) {
+    var a = polygon[i];
+    var b = polygon[(i + 1) % polygon.length];
+    if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < -1e-9) return false;
+  }
+  return true;
+}
+
 /* eslint-disable no-restricted-globals */
 self.onmessage = function (e) {
   var msg = e.data;
@@ -110,6 +120,9 @@ self.onmessage = function (e) {
         break;
       case "CALC_KPI_AGGREGATION":
         handleKpiAggregation(id, msg);
+        break;
+      case "CALC_AVERAGE_POSITIONS":
+        handleAveragePositions(id, msg);
         break;
       default:
         self.postMessage({ type: "ERROR", id: id, error: "Unknown command: " + type });
@@ -225,6 +238,7 @@ function handleHeatmapPoints(id, msg) {
   var startFrame = msg.startFrame;
   var endFrame = msg.endFrame;
   var cropPct = msg.cropPct || { x: [0, 1], y: [0, 1] };
+  var playArea = msg.playArea || null;
 
   var pidSet = {};
   for (var i = 0; i < playerIds.length; i++) {
@@ -242,6 +256,7 @@ function handleHeatmapPoints(id, msg) {
       var pos = arr[j];
       if (pos[1] === 0 || pos[1] === 2) continue; // skip ball and ref
       if (!pidSet[pos[0]]) continue;
+      if (playArea && !isInPlayArea(playArea, pos[3], pos[4])) continue;
       var xCrop = (pos[3] - cropPct.x[0]) / (cropPct.x[1] - cropPct.x[0]);
       var yCrop = (pos[4] - cropPct.y[0]) / (cropPct.y[1] - cropPct.y[0]);
       allPositions.push([pos[0], pos[1], pos[2], xCrop, yCrop]);
@@ -482,6 +497,7 @@ function handleKpiAggregation(id, msg) {
   var startMs = msg.startMs;
   var endMs = msg.endMs;
   var zones = msg.zones || [];
+  var playArea = msg.playArea || null;
   var kpiFramerate = msg.kpiFramerate || 25;
 
   var pidSet = {};
@@ -546,6 +562,7 @@ function handleKpiAggregation(id, msg) {
       // Zone check via position data
       var pp = posMap[pid];
       var inZone = zones.length === 0 ? false : pp ? isInAnyZone(pp[3], pp[4], zones) : false;
+      if (inZone && playArea && !isInPlayArea(playArea, pp[3], pp[4])) inZone = false;
 
       if (inZone) {
         if (dist_inc != null && dist_inc === dist_inc && dist_inc > 0) data.totalDist += dist_inc;
@@ -606,4 +623,100 @@ function handleKpiAggregation(id, msg) {
   }
 
   self.postMessage({ type: "KPI_AGGREGATION_RESULT", id: id, data: result });
+}
+
+// ---------------------------------------------------------------------------
+// Average positions
+// ---------------------------------------------------------------------------
+// Mean position and spread (covariance) per player over [startFrame, endFrame], plus the share of the
+// range's frames the player was seen in. Teams change ends between game sections (pos[2]): averaging
+// over both would pull everyone to the centre, so every section in which a team's mean x lies on the
+// other half than in its first section is turned by 180° (x -> 1 - x, y -> 1 - y) before averaging.
+// Positions are full-pitch 0..1; the result is mapped to the shown area with cropPct at the end.
+function handleAveragePositions(id, msg) {
+  var posData = msg.posData;
+  var playerIds = msg.playerIds;
+  var startFrame = msg.startFrame;
+  var endFrame = msg.endFrame;
+  var cropPct = msg.cropPct || { x: [0, 1], y: [0, 1] };
+  var playArea = msg.playArea || null;
+
+  var pidSet = {};
+  for (var i = 0; i < playerIds.length; i++) pidSet[playerIds[i]] = true;
+
+  var frameKeys = [];
+  var keys = Object.keys(posData);
+  for (var ki = 0; ki < keys.length; ki++) {
+    var t = Number(keys[ki]);
+    if (t >= startFrame && t <= endFrame) frameKeys.push(keys[ki]);
+  }
+
+  // Pass 1: mean x per team and game section, and each team's first section.
+  var teamSection = {};
+  var teamFirstSection = {};
+  for (var fi = 0; fi < frameKeys.length; fi++) {
+    var arr = posData[frameKeys[fi]];
+    if (!arr) continue;
+    for (var j = 0; j < arr.length; j++) {
+      var pos = arr[j];
+      if (pos[1] < 3 || !pidSet[pos[0]]) continue;
+      if (playArea && !isInPlayArea(playArea, pos[3], pos[4])) continue;
+      var key = pos[1] + "_" + pos[2];
+      var ts = teamSection[key] || (teamSection[key] = { sum: 0, n: 0 });
+      ts.sum += pos[3];
+      ts.n++;
+      if (teamFirstSection[pos[1]] === undefined || pos[2] < teamFirstSection[pos[1]])
+        teamFirstSection[pos[1]] = pos[2];
+    }
+  }
+  var flip = {};
+  for (var k in teamSection) {
+    var parts = k.split("_");
+    var ref = teamSection[parts[0] + "_" + teamFirstSection[parts[0]]];
+    var cur = teamSection[k];
+    flip[k] = ref.sum / ref.n - 0.5 >= 0 !== cur.sum / cur.n - 0.5 >= 0;
+  }
+
+  // Pass 2: per player sums for mean and covariance, in the first section's orientation.
+  var acc = {};
+  for (var fj = 0; fj < frameKeys.length; fj++) {
+    var arr2 = posData[frameKeys[fj]];
+    if (!arr2) continue;
+    for (var m = 0; m < arr2.length; m++) {
+      var p = arr2[m];
+      if (p[1] < 3 || !pidSet[p[0]]) continue;
+      if (playArea && !isInPlayArea(playArea, p[3], p[4])) continue;
+      var turned = flip[p[1] + "_" + p[2]];
+      var x = turned ? 1 - p[3] : p[3];
+      var y = turned ? 1 - p[4] : p[4];
+      var a = acc[p[0]] || (acc[p[0]] = { tid: p[1], n: 0, sx: 0, sy: 0, sxx: 0, syy: 0, sxy: 0 });
+      a.tid = p[1];
+      a.n++;
+      a.sx += x;
+      a.sy += y;
+      a.sxx += x * x;
+      a.syy += y * y;
+      a.sxy += x * y;
+    }
+  }
+
+  var wx = cropPct.x[1] - cropPct.x[0];
+  var wy = cropPct.y[1] - cropPct.y[0];
+  var result = [];
+  for (var pid in acc) {
+    var d = acc[pid];
+    var mx = d.sx / d.n;
+    var my = d.sy / d.n;
+    result.push({
+      player_id: isNaN(pid) ? pid : Number(pid),
+      team_id: d.tid,
+      x: (mx - cropPct.x[0]) / wx,
+      y: (my - cropPct.y[0]) / wy,
+      cov_xx: Math.max(0, d.sxx / d.n - mx * mx) / (wx * wx),
+      cov_yy: Math.max(0, d.syy / d.n - my * my) / (wy * wy),
+      cov_xy: (d.sxy / d.n - mx * my) / (wx * wy),
+      share: frameKeys.length ? d.n / frameKeys.length : 0,
+    });
+  }
+  self.postMessage({ type: "AVERAGE_POSITIONS_RESULT", id: id, data: result });
 }
