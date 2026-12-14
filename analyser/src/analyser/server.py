@@ -257,12 +257,24 @@ def init_process(config):
 class Commune(analyser_pb2_grpc.AnalyserServicer):
     def __init__(self, config):
         self.config = config
+        worker_count = config.get("num_worker", 4)
+        tracker_workers = config.get("num_tracker_worker", 0)
+        if type(tracker_workers) is not int or not 0 <= tracker_workers < worker_count:
+            raise ValueError("num_tracker_worker must be an integer from 0 to num_worker - 1")
+
         self.managers = init_plugins(config)
         self.process_pool = futures.ThreadPoolExecutor(
-            max_workers=self.config.get("num_worker", 4),
+            max_workers=worker_count - tracker_workers,
             initializer=init_process,
             initargs=(config,),
         )
+        self.tracker_pool = self.process_pool
+        if tracker_workers:
+            self.tracker_pool = futures.ThreadPoolExecutor(
+                max_workers=tracker_workers,
+                initializer=init_process,
+                initargs=(config,),
+            )
         self.shared_manager = mp.Manager()
         self.futures = []
 
@@ -347,7 +359,10 @@ class Commune(analyser_pb2_grpc.AnalyserServicer):
         process_args["cancel_event"] = cancel_event
         process_args["session_holder"] = session_holder
 
-        future = self.process_pool.submit(run_plugin, process_args)
+        pool = self.process_pool
+        if process_args["params"].get("plugin") == "object_tracker":
+            pool = self.tracker_pool
+        future = pool.submit(run_plugin, process_args)
         variable["future"] = future
         self.futures.append(variable)
 
@@ -506,6 +521,11 @@ def parse_args():
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose output")
     parser.add_argument("-d", "--debug", action="store_true", help="debug output")
     parser.add_argument("-c", "--config", help="config path")
+    parser.add_argument(
+        "--num-tracker-worker",
+        type=int,
+        help="number of analyser workers reserved for object_tracker",
+    )
     parser.add_argument("--port", type=int, help="port")
     parser.add_argument("--host", help="host")
     parser.add_argument("--data_dir", help="data dir")
@@ -542,6 +562,9 @@ def main():
         config = read_config(args.config)
     else:
         config = {}
+
+    if args.num_tracker_worker is not None:
+        config["num_tracker_worker"] = args.num_tracker_worker
 
     if args.port:
         if "grpc" not in config:
