@@ -276,6 +276,7 @@ class Commune(analyser_pb2_grpc.AnalyserServicer):
         tracker_workers = config.get("num_tracker_worker", 0)
         if type(tracker_workers) is not int or not 0 <= tracker_workers < worker_count:
             raise ValueError("num_tracker_worker must be an integer from 0 to num_worker - 1")
+        logging.info("[Analyser] %d workers, %d of them reserved for object_tracker", worker_count, tracker_workers)
 
         self.managers = init_plugins(config)
         # Worker threads share self.managers: they are built once here, not per thread.
