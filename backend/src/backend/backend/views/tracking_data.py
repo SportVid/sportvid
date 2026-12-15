@@ -1,10 +1,7 @@
-import json
 import uuid
 import logging
-from django.views import View
 from django.http import JsonResponse
-from django.conf import settings
-from pathlib import Path
+from rest_framework import serializers
 
 from backend.utils.storage import add_used_storage, quota_exceeded_response, release_used_storage, would_exceed_quota
 from backend.plugin_manager import PluginManager
@@ -24,9 +21,6 @@ logger = logging.getLogger(__name__)
 class TrackingDataUpload(ApiView):
     json_body = False  # multipart/form data
 
-    legacy_errors = False  # already answered errors with error status codes
-
-    
     def submit_analyse(self, plugins, **kwargs):
         plugin_manager = PluginManager()
         result = {"status": False}
@@ -64,8 +58,7 @@ class TrackingDataUpload(ApiView):
                     logger.error("TrackingDataUpload::failed")
                     return JsonResponse(download_result, status=500)
             
-                td_path = Path(request.FILES["file"].name)
-                td_ext = "".join(td_path.suffixes)
+                td_ext = download_result["ext"]  # the extension the file was stored under
 
                 db_params = {
                     "id": tracking_data_id_uuid,
@@ -98,8 +91,7 @@ class TrackingDataUpload(ApiView):
                         logger.error("TrackingDataUpload::failed")
                         return JsonResponse(download_result, status=500)
                     
-                    meta_path = Path(request.FILES["meta_data"].name)
-                    meta_ext = meta_ext.join(meta_path.suffixes)
+                    meta_ext = download_result["ext"]
                     
                     db_params.update({"meta_file": meta_data_id_uuid, "meta_ext": meta_ext, "meta_file_size": request.FILES["meta_data"].size})
                 else:
@@ -131,12 +123,18 @@ class TrackingDataUpload(ApiView):
                     if request.POST.get("team_id_ref"):
                         analyser_params["team_id_ref"] = request.POST.get("team_id_ref")
   
-                _ = self.submit_analyse(
-                    plugins=["posdata_convert"],
-                    video=video_db,
-                    user=request.user,
-                    parameters=analyser_params
-                )
+                try:
+                    _ = self.submit_analyse(
+                        plugins=["posdata_convert"],
+                        video=video_db,
+                        user=request.user,
+                        parameters=analyser_params
+                    )
+                except Exception:
+                    # Without its conversion the upload is of no use and was not counted against
+                    # the quota yet: remove the row, and with it the files (post_delete).
+                    tracking_data_db.delete()
+                    raise
 
                 tracking_data_id_hex = tracking_data_db.id.hex if not tracking_data_db.file.hex else tracking_data_db.id.hex
                 
@@ -160,14 +158,15 @@ class TrackingDataUpload(ApiView):
                 )
             return JsonResponse({"status": "error", "type": "missing_values"}, status=500)  # no file
 
+        except serializers.ValidationError as e:
+            # e.g. a kinexon upload for a video without a pitch size
+            return JsonResponse({"status": "error", "type": "validation_error", "errors": e.detail}, status=400)
         except Exception:
             logger.exception("TrackingDataUpload::failed")
             return JsonResponse({"status": "error"}, status=500)
 
 
 class TrackingDataList(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
             video_id = request.GET.get("video_id")
@@ -177,14 +176,12 @@ class TrackingDataList(ApiView):
                 queryset = TrackingData.objects.filter(owner=request.user)
             entries = [tdata.to_dict() for tdata in queryset]
             return JsonResponse({"status": "ok", "entries": entries})
-        except Exception as e:
+        except Exception:
             logger.exception("Error listing tracking data")
             return JsonResponse({"status": "error"}, status=500)
 
 
 class TrackingDataGet(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
 
@@ -206,8 +203,6 @@ class TrackingDataGet(ApiView):
 
 
 class TrackingDataRename(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data
@@ -241,8 +236,6 @@ class TrackingDataRename(ApiView):
 
 
 class TrackingDataDelete(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         try:
             data = request.data

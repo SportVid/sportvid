@@ -1,4 +1,3 @@
-from django.contrib import admin
 from django.urls import path
 
 from . import views
@@ -69,6 +68,8 @@ urlpatterns = [
         views.PluginRunList.as_view(), name="plugin_run_list"),
     path("plugin/run/delete",
         views.PluginRunDelete.as_view(), name="plugin_run_delete"),
+    path("plugin/run/restart",
+        views.PluginRunRestart.as_view(), name="plugin_run_restart"),
     path("plugin/run/result/list",
         views.PluginRunResultList.as_view(), name="plugin_run_list"),
     path("plugin/run/result/kpi/chunk",
@@ -212,6 +213,9 @@ urlpatterns = [
     path("calibration_assets/project",
         views.CalibrationAssetsProject.as_view(),
         name="calibration_assets_project"),
+    path("calibration_assets/annotation_quality",
+        views.CalibrationAssetsAnnotationQuality.as_view(),
+        name="calibration_assets_annotation_quality"),
     path("calibration/activate",
         views.CalibrationActivate.as_view(),
         name="calibration_activate"),

@@ -1,10 +1,5 @@
-"""Projection between the video and the pitch through a calibration: its homography (relative undistorted video
-coordinates -> relative pitch coordinates, ``CalibrationAssets.homography_matrix``) and lens
-(``CalibrationAssets.lens_intrinsics``, see ``utils/lens.py``). The frontend renders the results and does no
-geometry of its own.
-
-Points that can't be mapped come back as NaN: beyond the lens's valid range, behind the camera or beyond the
-horizon (pitch -> video), or outside the frame's content region, where the lens isn't defined.
+"""Projection between the video and the pitch through a calibration's homography and lens; unmappable points
+are NaN. See docs/components/backend/calibration.md (Projection).
 """
 from typing import Dict, List, Optional, Sequence
 
@@ -60,7 +55,11 @@ def pitch_to_video(points_rel: Sequence[Sequence[float]], homography, lens: Opti
     H = np.asarray(homography, dtype=np.float64)
     pts = np.asarray(points_rel, dtype=np.float64).reshape(-1, 2)
     front = _front_sign(H, lens, None if in_front is None else np.asarray(in_front, dtype=np.float64).reshape(-1, 2))
-    q = _apply(np.linalg.inv(H), pts)
+    try:
+        H_inv = np.linalg.inv(H)
+    except np.linalg.LinAlgError:       # a singular homography (degenerate points) maps nothing back
+        return np.full_like(pts, np.nan)
+    q = _apply(H_inv, pts)
     # H^-1 [p, 1] = [u, 1] / s, with s of the front sign for points in front of the camera
     visible = (np.sign(q[:, 2]) == front) & (np.abs(q[:, 2]) > 1e-12)
     with np.errstate(divide="ignore", invalid="ignore"):

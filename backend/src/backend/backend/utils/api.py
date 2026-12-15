@@ -1,16 +1,5 @@
-"""Authentication, JSON bodies and error status codes for every API view, in one place.
-
-ADR 0005 (decisions 2 and 3), rules T1 and T13. A view subclasses `ApiView` instead of
-`django.views.View` and gets:
-
-- login required (401 `not_authenticated`), unless the class sets `public = True`;
-- for POST, the JSON body as `request.data` (400 `wrong_request_body` if it isn't a JSON
-  object); upload and form views set `json_body = False` and read `request.POST`/`FILES`;
-- an uncaught exception answers 500 `internal_error` and is logged;
-- every error response `{"status": "error", "type": ...}` gets the status code that
-  ERROR_STATUS gives its type; errors without a type are server errors (500).
-
-Function views use the `api_function` decorator, which does the same.
+"""Authentication, JSON bodies and error status codes for every API view (``ApiView``, ``api_function``).
+ADR 0005, rules T1 and T13; what a view gets: docs/components/backend/api-and-logging.md (ApiView).
 """
 import json
 import logging
@@ -35,6 +24,8 @@ ERROR_STATUS = {
     **dict.fromkeys(["not_authenticated", "user_auth", "invalid_credentials"], 401),
     **dict.fromkeys(["not_authorized", "not_approved"], 403),
     **dict.fromkeys(["not_exist", "not_found", "video_not_found", "file_not_found"], 404),
+    # the request is valid, but the object's state does not allow it
+    **dict.fromkeys(["not_restartable", "restart_needs_uploads", "run_has_dependents", "run_finished"], 409),
     **dict.fromkeys(["file_too_large", "quota_exceeded"], 413),
     **dict.fromkeys([
         "internal_error", "database_error", "dataload", "data_load", "downloading_error",
@@ -42,28 +33,20 @@ ERROR_STATUS = {
     ], 500),
 }
 
-# Set on an error that answered HTTP 200 before T13. The frontend's axios instance hands
-# such responses to the stores as before (frontend/src/plugins/axios.js); remove both once
-# every store handles real status codes (docs/todos/FRONTEND.md).
-LEGACY_ERROR_HEADER = "X-Legacy-Error-Status"
-
 # Error bodies are small; larger responses are never parsed.
 _MAX_ERROR_BODY = 4096
 
 
-def error_response(error_type, legacy=False, **fields):
+def error_response(error_type, **fields):
     """An error response with the status code of its type."""
-    response = JsonResponse({"status": "error", "type": error_type, **fields}, status=ERROR_STATUS.get(error_type, 400))
-    if legacy:
-        response[LEGACY_ERROR_HEADER] = "200"
-    return response
+    return JsonResponse({"status": "error", "type": error_type, **fields}, status=ERROR_STATUS.get(error_type, 400))
 
 
 def map_error_status(response):
     """Give an error JsonResponse the status code of its type (T13).
 
-    The status a view set explicitly is replaced only for a known type. An error that was
-    HTTP 200 is marked with LEGACY_ERROR_HEADER.
+    The status a view set explicitly is replaced only for a known type; an error a view left at
+    HTTP 200 gets 400 (typed) or 500 (untyped).
     """
     if not isinstance(response, JsonResponse) or len(response.content) > _MAX_ERROR_BODY:
         return response
@@ -81,10 +64,16 @@ def map_error_status(response):
         status = response.status_code if response.status_code >= 400 else 400
     else:
         status = response.status_code if response.status_code >= 400 else 500
-    if response.status_code < 400:
-        response[LEGACY_ERROR_HEADER] = str(response.status_code)
     response.status_code = status
     return response
+
+
+def query_flag(request, name, default=False):
+    """A boolean query parameter. axios sends `false` as the string "false", which is truthy."""
+    value = request.GET.get(name)
+    if value is None or value == "":
+        return default
+    return value.strip().lower() not in ("false", "0", "no", "off")
 
 
 def parse_json_object(body):
@@ -98,13 +87,13 @@ def parse_json_object(body):
     return data if isinstance(data, dict) else None
 
 
-def _handle(request, public, json_body, legacy_errors, call, name):
+def _handle(request, public, json_body, call, name):
     if not public and not request.user.is_authenticated:
-        return error_response("not_authenticated", legacy=legacy_errors)
+        return error_response("not_authenticated")
     if request.method == "POST" and json_body:
         data = parse_json_object(request.body)
         if data is None:
-            return error_response("wrong_request_body", legacy=legacy_errors)
+            return error_response("wrong_request_body")
         request.data = data
     try:
         response = call()
@@ -119,24 +108,21 @@ class ApiView(View):
 
     public = False
     json_body = True
-    # Most views answered "not logged in" and broken JSON with HTTP 200, so these errors are
-    # legacy-marked. Views that already used error status codes for them set False.
-    legacy_errors = True
 
     def dispatch(self, request, *args, **kwargs):
         return _handle(
-            request, self.public, self.json_body, self.legacy_errors,
+            request, self.public, self.json_body,
             lambda: super(ApiView, self).dispatch(request, *args, **kwargs), type(self).__name__,
         )
 
 
-def api_function(public=False, json_body=True, legacy_errors=True):
+def api_function(public=False, json_body=True):
     """ApiView's handling for a function view."""
     def decorator(view_func):
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
             return _handle(
-                request, public, json_body, legacy_errors,
+                request, public, json_body,
                 lambda: view_func(request, *args, **kwargs), view_func.__name__,
             )
         wrapper.is_api_view = True  # copied by functools.wraps of outer decorators; see tests/api

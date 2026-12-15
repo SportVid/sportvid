@@ -8,17 +8,12 @@ from backend.models import PluginRun
 from backend.plugin_manager import run_plugin
 from backend.utils.analyser_client import TaskAnalyserClient
 from interface import analyser_pb2
-from tests.factories import make_run, make_user, make_video
+from tests.factories import make_run, make_user, make_video, run_payload
 
 
 @pytest.fixture
 def video(db):
     return make_video(make_user())
-
-
-def payload(run):
-    return {"plugin": run.type, "parameters": {}, "video": str(run.video.id), "user": str(run.video.owner.id),
-            "plugin_run": str(run.id), "dry_run": False}
 
 
 @pytest.mark.parametrize("raises", [False, True], ids=["finishes", "fails"])
@@ -34,7 +29,27 @@ def test_finishing_a_deleted_run_does_not_insert_it_again(video, register_plugin
     register_plugin("fake", call)
 
     with caplog.at_level(logging.INFO, logger="backend"):
-        run_plugin(payload(run))
+        run_plugin(run_payload(run))
+
+    assert not PluginRun.objects.filter(id=run.id).exists()
+    assert "plugin_run.deleted_while_running" in [r.msg for r in caplog.records]
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+def test_a_plugins_own_save_does_not_insert_a_deleted_run_again(video, register_plugin, caplog):
+    """The tasks save their run themselves (object_tracker: progress = 1.0; save() after the analyser). After a
+    delete that used to insert the run again, which then failed as internal_error and came back as an ERROR."""
+    run = make_run(video, type="fake")
+
+    def call(self, plugin_run=None, **kwargs):
+        PluginRun.objects.filter(id=run.id).delete()  # the user deletes the run meanwhile
+        plugin_run.progress = 1.0
+        plugin_run.save()
+        return {}
+    register_plugin("fake", call)
+
+    with caplog.at_level(logging.INFO, logger="backend"):
+        run_plugin(run_payload(run))
 
     assert not PluginRun.objects.filter(id=run.id).exists()
     assert "plugin_run.deleted_while_running" in [r.msg for r in caplog.records]
@@ -75,7 +90,7 @@ def test_the_tasks_status_writes_keep_the_task_id(video, register_plugin):
         return {}
     register_plugin("fake", call)
 
-    run_plugin(payload(run))
+    run_plugin(run_payload(run))
 
     run.refresh_from_db()
     assert (run.status, run.task_id) == (PluginRun.STATUS_DONE, "t-late")

@@ -410,15 +410,6 @@
 
           <v-card-text>
             <p v-html="$t('welcome.text')" class="mb-4"></p>
-            <h2 class="text-h5 mb-2">{{ $t("welcome.demo_title") }}</h2>
-            <p>
-              <video class="welcome-video" controls>
-                <source
-                  src="https://tib.eu/cloud/s/sMmqWqWYict3Zpb/download/TIB-AV-A_Einfuehrung_2.mp4"
-                  type="video/mp4"
-                />
-              </video>
-            </p>
             <h2 class="text-h5 mb-1 mt-4">{{ $t("welcome.login_title") }}</h2>
             <p v-html="$t('welcome.login_text')" />
             <h2 class="text-h5 mb-1 mt-4">{{ $t("welcome.format_title") }}</h2>
@@ -569,12 +560,7 @@ const thumbnailRunStates = computed(() =>
   videos.value.map((item) => `${item.id}:${latestThumbnailRun(item.id)?.status ?? ""}`).join(",")
 );
 
-// Videos we've personally watched go through Video.status===PROCESSING in this session --
-// only for those do we keep the "still processing" look alive while their automatic
-// thumbnail generation finishes, so a card doesn't flash an empty placeholder right after
-// upload. Pre-existing videos that loaded already-DONE show normally right away instead --
-// there's no way to tell "thumbnail is about to arrive" apart from "predates this feature
-// and never gets one" for those, so forcing the processing look on them would get stuck.
+// Keep the processing look until the thumbnail arrives, only for videos seen in PROCESSING this session.
 const observedProcessing = ref({});
 watch(
   [videos, thumbnailRunStates],
@@ -711,12 +697,8 @@ const toggleRowExpand = (videoId) => {
   expandedRows.value = { ...expandedRows.value, [videoId]: !expandedRows.value[videoId] };
 };
 
-// Compact position-data / metrics status per card, back of ModalStatus's status derivation but
-// keyed by an arbitrary video id instead of the single currently-open player video. Manually
-// uploaded tracking data is checked via video.has_tracking_data (a cheap server-side aggregate,
-// see Video.to_dict()) rather than position_data.js's store, which only ever fetches for the
-// single currently-open player video.
-const POSDATA_TRACKER_TYPES = ["bytetrack", "object_tracker"];
+// Per-card position-data / metrics status for any video id (manual uploads via video.has_tracking_data).
+const POSDATA_TRACKER_TYPES = ["object_tracker"];
 const POSDATA_DLT_TYPES = ["calibration_static_dlt", "calibration_lens_solve"];
 const POSDATA_UPLOAD_TYPES = ["posdata_convert"];
 const METRICS_TYPES = ["kpi_computation"];
@@ -921,15 +903,6 @@ watch(
 
 .video-gallery > * {
   margin: 8px;
-}
-
-.welcome-video {
-  margin-left: auto;
-  margin-right: auto;
-  display: block;
-  border-style: outset;
-  border-color: black;
-  max-width: 800px;
 }
 
 .processing-card {

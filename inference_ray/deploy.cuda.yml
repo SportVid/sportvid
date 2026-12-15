@@ -20,8 +20,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -38,8 +38,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -57,36 +57,15 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
+          look_back_period_s: 15
+          downscale_delay_s: 60
         ray_actor_options:
           # num_cpus: 1.0
-          num_gpus: 0.5
-        runtime_env:
-          env_vars:
-            PYTHONPATH: "/app:/app/inference_ray/third_party/ByteTrack"
-
-  # ---------- CRITICAL (GPU required)
-  - name: bytetrack
-    route_prefix: /bytetrack
-    import_path: inference_ray.main:app_builder
-    args:
-      model: bytetrack
-      data_path: /data
-      params: {}
-    deployments:
-      - name: Deployment
-        num_replicas: auto
-        autoscaling_config:
-          max_ongoing_requests: 2
-          initial_replicas: 0
-          min_replicas: 0
-          max_replicas: 1
-        ray_actor_options:
-          num_cpus: 1.0
           num_gpus: 0.5
         runtime_env:
           env_vars:
@@ -103,8 +82,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -122,30 +101,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
-          initial_replicas: 0
-          min_replicas: 0
-          max_replicas: 1
-        ray_actor_options:
-          num_cpus: 1.0
-          num_gpus: 0.0
-        runtime_env:
-          uv:
-            - pandas
-
-  - name: floodlight_convert
-    route_prefix: /floodlight_convert
-    import_path: inference_ray.main:app_builder
-    args:
-      model: floodlight_convert
-      data_path: /data
-      params: {}
-    deployments:
-      - name: Deployment
-        num_replicas: auto
-        autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -166,8 +123,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -189,8 +146,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -208,8 +165,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -227,8 +184,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1

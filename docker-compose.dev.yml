@@ -1,7 +1,8 @@
-# Dev server (dev.sportvid.dshs-koeln.de), started by `manage.sh dev …` as compose project "dev".
-# Postgres and the nginx proxy run in the shared stack (docker-compose.db.yml, docker-compose.proxy.yml).
-# Configuration: /opt/deploy/.env.dev and the settings secret it names (SPORTVID_BACKEND_CONFIG).
-# Server-only additions (e.g. monitoring) are committed on deploy-dev, not here.
+# Compose cfg file for the dev server (dev.sportvid.dshs-koeln.de), 
+# started by `manage.sh dev ...` as compose-project "dev".
+# Postgres & nginx proxy run in the shared stack (docker-compose.db.yml, docker-compose.proxy.yml).
+# Configuration: .env.dev and the settings secret it names (SPORTVID_BACKEND_CONFIG).
+# Server-only additions (e.g. monitoring) are committed only to deploy-dev.
 
 x-logging: &logging
   driver: json-file
@@ -27,6 +28,7 @@ volumes:
 services:
   inference_ray:
     container_name: inference_ray_dev
+    restart: unless-stopped
     user: "${UID:-1003}:${GID:-1003}"
     image: sportvid_dev-inference_ray:latest
     build:
@@ -41,7 +43,6 @@ services:
     shm_size: "8g" # NOTE: should be 30% of total available memory?
     environment:
       - HF_HOME=/models
-      - NUMBA_CACHE_DIR=/tmp
       - NVIDIA_VISIBLE_DEVICES=all
     env_file:
       - /opt/deploy/.env.dev
@@ -75,6 +76,7 @@ services:
 
   analyser:
     container_name: analyser_dev
+    restart: unless-stopped
     user: "${UID:-1003}:${GID:-1003}"
     image: sportvid_dev-analyser:latest
     build:
@@ -90,19 +92,21 @@ services:
       - ${DATA_PATH}/analyser:/data/
       - ${DATA_PATH}/media/:/media/
       - ${DATA_PATH}/cache/:/cache/
+      - ${DATA_PATH}/models/:/models/:ro  # model checksums for the result cache and provenance
       - ./inference_ray:/app/inference_ray
       - ./analyser:/app/analyser
       - ./packages:/app/packages
       - ./pyproject.toml:/app/pyproject.toml
       - ./.python-version:/app/.python-version
     working_dir: /app/
-    command: uv run --no-sync --package analyser analyser/src/analyser/server.py -v -c analyser/config.yml
+    command: uv run --no-sync --package analyser analyser/src/analyser/server.py -v -c analyser/config.yml --num-tracker-worker 1
     logging: *logging
     networks:
       - dev
 
   memcached:
     container_name: memcached_dev
+    restart: unless-stopped
     image: memcached:1.6.10-buster
     command: -I 32m
     logging: *logging
@@ -111,11 +115,19 @@ services:
 
   valkey:
     container_name: valkey_dev
+    restart: unless-stopped
     image: valkey/valkey:8.1.1-alpine
     env_file:
       - /opt/deploy/.env.dev
+    volumes:
+      # Celery queue: data survives `manage.sh ... down` and a recreated container, so plugin runs and conversions with status `QUEUED` are not lost.
+      - ${DATA_PATH}/valkey:/data
     command:
       - "/usr/local/bin/valkey-server"
+      - "--dir"
+      - "/data"
+      - "--appendonly"
+      - "yes"
       - "--bind"
       - "${VALKEY_INTERNAL_HOST}"
       - "--port"
@@ -127,7 +139,6 @@ services:
     ports:
       - ${VALKEY_INTERNAL_PORT}:${VALKEY_INTERNAL_PORT} # open on purpose, for debugging from outside
     healthcheck:
-      # $$ leaves the password to the container's environment instead of the compose file
       test: ["CMD-SHELL", "valkey-cli -p ${VALKEY_INTERNAL_PORT} -a \"$$VALKEY_PASSWD\" --no-auth-warning ping | grep PONG"]
       interval: 10s
       timeout: 5s
@@ -139,6 +150,7 @@ services:
 
   celery-io:
     container_name: celery-io_dev
+    restart: unless-stopped
     user: "${UID:-1003}:${GID:-1003}"
     image: sportvid-celery-io_dev:latest
     build:
@@ -181,8 +193,9 @@ services:
       - "--hostname=io@%h"
       - "--queues=io"
       - "--pool=threads"
-      - "--concurrency=16"
+      - "--concurrency=${CELERY_IO_CONCURRENCY:-16}"
       - "--prefetch-multiplier=1"
+      - "--task-events"
       - "--loglevel"
       - "${LOG_LEVEL:-INFO}"
     logging: *logging
@@ -192,6 +205,7 @@ services:
 
   celery-gpu:
     container_name: celery-gpu_dev
+    restart: unless-stopped
     user: "${UID:-1003}:${GID:-1003}"
     image: sportvid-celery-gpu_dev:latest
     build:
@@ -244,8 +258,58 @@ services:
       - "--hostname=gpu@%h"
       - "--queues=gpu"
       - "--pool=threads"
-      - "--concurrency=8"
+      - "--concurrency=${CELERY_GPU_CONCURRENCY:-4}"
       - "--prefetch-multiplier=1"
+      - "--task-events"
+      - "--loglevel"
+      - "${LOG_LEVEL:-INFO}"
+    logging: *logging
+    networks:
+      - shared
+      - dev
+
+  celery-beat:
+    container_name: celery-beat_dev
+    user: "${UID:-1003}:${GID:-1003}"
+    image: sportvid-celery-io_dev:latest
+    build:
+      context: .
+      args:
+        - UID=${UID:-1003}
+        - GID=${GID:-1003}
+    env_file:
+      - /opt/deploy/.env.dev
+    secrets:
+      - django_settings
+    volumes:
+      - ${DATA_PATH}/media/:/media
+      - ${DATA_PATH}/predictions:/predictions
+      - ${DATA_PATH}/backend_cache:/cache
+      - ./inference_ray:/app/inference_ray
+      - ./analyser:/app/analyser
+      - ./packages:/app/packages
+      - ./backend/:/app/backend
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./.python-version:/app/.python-version
+    depends_on:
+      # postgres runs in the shared stack, compose cannot wait for it here
+      valkey:
+        condition: service_started
+    tmpfs:
+      - /tmp
+      - /var
+    working_dir: /app/backend/src/backend/
+    command:
+      - "uv"
+      - "run"
+      - "--no-sync"
+      - "--package"
+      - "backend"
+      - "celery"
+      - "-A"
+      - "sportvid.celery:app"
+      - "beat"
+      - "--schedule=/tmp/celerybeat-schedule"
       - "--loglevel"
       - "${LOG_LEVEL:-INFO}"
     logging: *logging
@@ -255,6 +319,7 @@ services:
 
   backend:
     container_name: backend_dev
+    restart: unless-stopped
     user: "${UID:-1003}:${GID:-1003}"
     image: sportvid_dev-backend:latest
     build:
@@ -264,11 +329,12 @@ services:
         - UID=${UID:-1003}
         - GID=${GID:-1003}
     ports:
-      - "127.0.0.1:${BACKEND_PORT}:${BACKEND_PORT}" # localhost only; nginx reaches it over the shared network
+      - "127.0.0.1:${BACKEND_PORT}:${BACKEND_PORT}"
     secrets:
       - django_settings
     environment:
       - PYTHONPATH=/app/backend/:/app:/app/analyser:/app/backend/src/backend/
+      - PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus_multiproc
     env_file:
       - /opt/deploy/.env.dev
     volumes:
@@ -286,17 +352,22 @@ services:
       - /var/tmp
     working_dir: /app/
     # reconcile_plugin_runs marks runs orphaned by a restart as UNKNOWN once, before gunicorn starts.
+    # import_lens_profiles fetches the Gyroflow lens profiles once per pinned commit, detached so a slow or failed
+    # download never delays the start (it is retried on the next one).
     # SSE requires threaded workers so /events/stream does not occupy a whole worker per connection.
+    # PROMETHEUS_MULTIPROC_DIR must exist before gunicorn forks its workers, hence the mkdir.
     command: >
       bash -c "
+      mkdir -p /tmp/prometheus_multiproc &&
       (uv run --no-sync --package backend python3 backend/src/backend/manage.py reconcile_plugin_runs || true) &&
+      (uv run --no-sync --package backend python3 backend/src/backend/manage.py import_lens_profiles --if-missing &) &&
       uv run --no-sync --package backend gunicorn
       --bind 0.0.0.0:${BACKEND_PORT}
       --env SCRIPT_NAME=/api
       sportvid.wsgi
       --capture-output
       --log-level ${LOG_LEVEL:-INFO}
-      --timeout ${GUNICORN_TIMEOUT:-1800}
+      --timeout ${GUNICORN_TIMEOUT:-120}
       --workers ${GUNICORN_WORKERS:-4}
       --worker-class gthread
       --threads ${GUNICORN_THREADS:-16}
@@ -317,7 +388,26 @@ services:
         condition: service_started
     logging: *logging
     networks:
-      - shared
+      shared: {}
+      dev:
+        aliases:
+          - backend-dev # prometheus alias for internal scrape of /api/metrics
+
+  celery-exporter:
+    container_name: celery-exporter_dev
+    restart: unless-stopped
+    image: danihodovic/celery-exporter:latest
+    env_file:
+      - /opt/deploy/.env.dev
+    command:
+      - "--broker-url=redis://:${VALKEY_PASSWD}@valkey:${VALKEY_INTERNAL_PORT}"
+    ports:
+      - "127.0.0.1:9808:9808" # prod's exporter uses 9809 on the same host
+    depends_on:
+      valkey:
+        condition: service_started
+    logging: *logging
+    networks:
       - dev
 
   # builds the bundle (frontend/Dockerfile.server) and copies it into the volume the proxy serves

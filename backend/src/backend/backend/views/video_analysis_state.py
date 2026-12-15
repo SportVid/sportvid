@@ -1,8 +1,5 @@
 import logging
-import json
-from django.views import View
 from django.http import JsonResponse
-from django.conf import settings
 
 from backend.permissions import readable, writable
 from backend.models import Video, VideoAnalysisState, Timeline, PluginRun
@@ -13,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class VideoAnalysisStateGet(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def get(self, request):
         try:
             video_db = readable(Video, request.user).get(id=request.GET.get("video_id"))
@@ -31,8 +26,6 @@ class VideoAnalysisStateGet(ApiView):
 
 
 class VideoAnalysisStateSetSelectedShots(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
         
         data = request.data
@@ -68,8 +61,6 @@ class VideoAnalysisStateSetSelectedShots(ApiView):
 
 
 class VideoAnalysisStateSetSelectedPlaceClustering(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
 
         data = request.data
@@ -107,8 +98,6 @@ class VideoAnalysisStateSetSelectedPlaceClustering(ApiView):
 
 
 class VideoAnalysisStateSetSelectedFaceClustering(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     def post(self, request):
 
         data = request.data

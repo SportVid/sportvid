@@ -14,6 +14,7 @@ import { useI18n } from "vue-i18n";
 import { toRgb } from "@/plugins/helpers";
 import { getTimecode } from "@/plugins/time";
 import { isInSportZone } from "@/plugins/sport_zones";
+import { isInPlayArea } from "@/plugins/play_area";
 
 const positionDataStore = usePositionDataStore();
 const topViewStore = useTopViewStore();
@@ -32,6 +33,8 @@ const props = defineProps({
   playerOptions: { type: Array, default: () => [] },
   playerColors: { type: Object, default: () => ({}) },
   selectedZones: { type: Array, default: () => [] },
+  // null, or the pitch filter's play area a position must also lie in (TabWindowKPI kpiPlayArea)
+  playArea: { type: Array, default: null },
   velocityUnit: { type: String, default: "kmh" }, // 'kmh' | 'ms'
 });
 
@@ -180,7 +183,10 @@ function buildRawTimeSeries() {
       if (!props.selectedPlayerIds.has(pid)) continue;
 
       const pp = posMap[pid];
-      const inZone = pp ? isInAnyZone(pp[3], pp[4], zones) : true;
+      const inZone = pp
+        ? isInAnyZone(pp[3], pp[4], zones) &&
+          (!props.playArea || isInPlayArea(props.playArea, pp[3], pp[4]))
+        : true;
 
       if (!playerSeries.has(pid)) {
         playerSeries.set(pid, { player_id: pid, team_id: tid, times: [], values: [] });
@@ -483,12 +489,7 @@ function currentTimeShape() {
   ];
 }
 
-// Plotly.newPlot/react/relayout/Plots.resize all return a Promise that
-// rejects asynchronously on internal drawing errors — the call itself does
-// NOT throw synchronously. A plain try/catch around the call never sees
-// that rejection, so it surfaces as an unhandled "Uncaught (in promise)"
-// error instead of being caught here. Every call below must be awaited (or
-// have .catch attached) for the recovery logic to actually run.
+// Plotly calls reject asynchronously: await them (or .catch) so the recovery below runs.
 async function renderPlot() {
   if (!plotContainer.value) return;
   try {
@@ -527,14 +528,7 @@ async function updatePlot() {
       doubleClick: false,
     });
   } catch (e) {
-    // Plotly's incremental diff (.react) can reject and leave the graph
-    // div's internals broken on some trace-shape changes (seen switching
-    // between position-data sources with very different player/trace
-    // counts, e.g. manual upload <-> object tracker) — every later call on
-    // that same div, including the per-frame time-marker relayout below,
-    // then keeps throwing the same cascading "emit is not a function"
-    // error. Recover by tearing the plot down and rebuilding it from
-    // scratch instead of leaving it permanently wedged.
+    // .react can reject and wedge the div on large trace changes: rebuild the plot from scratch.
     console.error("KpiChart: Plotly.react failed, rebuilding plot", e, {
       chartData: chartData.value,
       chartLayout: chartLayout.value,

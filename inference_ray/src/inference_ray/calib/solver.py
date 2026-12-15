@@ -1,19 +1,4 @@
-"""Prior-free lens self-calibration.
-
-The lens is an angular polynomial, ``r_u = tan(p(r_d))`` 
-with ``r`` the radius from the content center divided by the content width. 
-``fit_angular_lens_anchored`` fits its shape and one plane homography jointly so that every
-detected marking point, undistorted, lies on its pitch marking mapped into the image 
-(point-line distance for lines, Sampson distance to the conic for circles), 
-with the clicks pinning the homography. Markings the pitch model puts elsewhere than they 
-are painted are dropped first. The constant and linear coefficients stay fixed:
-the linear one only sets the overall zoom, which the focal length absorbs.
-
-``self_calibrate`` starts from a pinhole and alternates detecting the markings 
-around the current lens's projection and refitting the lens, until the detected marking set 
-stops growing. ``physical_gauge`` then moves the zoom into the lens, once a pose fit has 
-measured the focal length, so the lens's angles and ``K_new`` are physical.
-"""
+"""Prior-free lens self-calibration. See docs/components/inference/calibration.md (Solver)."""
 import logging
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
@@ -131,19 +116,8 @@ def fit_angular_lens_anchored(elements: List[Tuple[str, np.ndarray, np.ndarray]]
                               canvas: Tuple[float, Tuple[int, int]], config: Optional[AngularSolverConfig] = None,
                               keypoint_weight: float = 1.0, outlier_px: float = 3.0, out_scale="auto"
                               ) -> AngularLensModel:
-    """Fit the angular polynomial and one plane homography (pitch -> undistorted image) jointly, so that every
-    detected marking point, undistorted, lies on its pitch marking mapped into the image.
-
-    ``elements``: ``(name, content px (N, 2), geometry)`` per marking, geometry a homogeneous pitch line ``(3,)``
-    or a circle conic ``(3, 3)`` in pitch metres (``element_geometry``). ``keypoints``: clicked ``(content px,
-    pitch xy)``; they initialise the homography and enter the cost with ``keypoint_weight``. ``init_poly``
-    (``poly_from_lens``) is both the start and the weak prior; its linear coefficient fixes the free zoom.
-    ``canvas``: ``(f, (W, H))`` of the undistorted image, the guide lens's: the zoom is the guide's.
-
-    A marking whose median residual exceeds ``outlier_px`` under the initial lens, with the homography fitted to
-    the keypoints and all markings, is dropped first: it is painted elsewhere than the pitch model puts it, and a
-    straight line in the wrong place would bend the lens to compensate.
-    """
+    """Fit the angular polynomial and one plane homography (pitch -> undistorted image) jointly to the detected
+    marking points. Inputs and the outlier rule: docs/components/inference/calibration.md (Anchored fit)."""
     config = config or AngularSolverConfig()
     w, h = content_wh
     c = np.array([(w - 1) / 2.0, (h - 1) / 2.0])
@@ -192,8 +166,10 @@ def fit_angular_lens_anchored(elements: List[Tuple[str, np.ndarray, np.ndarray]]
         q = apply_homography(plane(g), kp_pitch_h[:, :2])
         return ((remove_angular(kp_n, poly) - q) * _point_scale(poly, kp_n, w)[:, None]).ravel()
 
-    sol = _least_squares(lambda d: np.concatenate([keypoint_residuals(init_poly, d)]
-                                                  + element_residuals(init_poly, d)), g0)
+    # the markings are judged under a homography fitted to the clicks alone, whose identities are certain: fitted to
+    # the clicks and all markings together, a majority of misplaced outer lines (a goal line hidden behind a
+    # training-goal crossbar, mis-painted touchlines) outvoted the clicks and got the correct markings dropped
+    sol = _least_squares(lambda d: keypoint_residuals(init_poly, d), g0)
     H0, g0 = plane(sol.x), np.zeros(8)        # re-base: the joint fit then starts from a zero update again
     med = [float(np.median(r)) for r in element_residuals(init_poly, g0)]
     dropped = [f"{nm} ({m:+.1f} px)" for nm, m in zip(names, med) if abs(m) > outlier_px]
@@ -268,19 +244,9 @@ def _round_trip_px(lens: AngularLensModel, grid: np.ndarray) -> float:
 
 def physical_gauge(lens: AngularLensModel, f: float, extra_degree: int = 2, inverse_degree: int = 12,
                    samples: int = 3000, r_valid: Optional[float] = None) -> Tuple[AngularLensModel, Dict[str, float]]:
-    """``lens`` rewritten so that its angles are the physical ray angles, for a pose fitted with focal length ``f``
-    (px) on its undistorted canvas. Returns the new lens and ``{scale, undistort_change_px, round_trip_old_px,
-    round_trip_new_px}``.
-
-    The anchored fit fixes the zoom as a gauge: its ``tan(undist_poly(r))`` is the physical ``tan(angle)`` divided
-    by ``s = K_new f / f``. This moves ``s`` into the lens (``undist_poly(r) -> arctan(s tan(undist_poly(r)))``)
-    and the canvas focal becomes ``f``; every canvas pixel keeps its ray. The new ``undist_poly`` is a refit,
-    ``extra_degree`` higher, weighted by ``1 / cos^2`` (canvas px per radian); ``dist_poly`` is refitted as its
-    inverse with degree ``inverse_degree`` up to the content corner.
-
-    ``r_valid`` (sportvid addition, see ``valid_region``): when the lens folds back or reaches the angle limit inside
-    the frame, both fits and the statistics stop at this radius (normalised like ``r_d``), where the mapping is still
-    one-to-one; past it nothing is mapped."""
+    """``lens`` rewritten so that its angles are the physical ray angles for a pose with focal length ``f``.
+    Returns the new lens and ``{scale, undistort_change_px, round_trip_old_px, round_trip_new_px}``.
+    See docs/components/inference/calibration.md (Physical gauge)."""
     s = float(lens.K_new[0, 0]) / float(f)
     w, h = lens.size
     r_corner = 0.5 * np.hypot(w, h) / float(lens.K[0, 0])
@@ -324,14 +290,9 @@ def physical_gauge(lens: AngularLensModel, f: float, extra_degree: int = 2, inve
 
 
 def valid_region(lens: AngularLensModel, max_ray_deg: float = _AUTO_MAX_RAY_DEG) -> Dict:
-    """Where ``lens`` maps image radius to ray angle one-to-one: up to the first radius at which the angle stops
-    growing or reaches ``max_ray_deg``. With markings only in part of the image, the polynomial is extrapolated
-    elsewhere and can fold back or run towards 90 deg inside the frame, typically in the corners; points past this
-    radius can't be mapped.
+    """Where ``lens`` maps image radius to ray angle one-to-one (docs/components/inference/calibration.md, Valid region).
 
-    Returns ``radius`` (normalised like ``r_d``, by ``K``'s focal length), ``ray_angle`` there (rad), ``fraction`` of
-    the content frame inside it and ``complete`` (the whole frame is valid), plus ``reason`` and ``kind`` (``fold`` /
-    ``steep``) if not."""
+    Returns ``radius``, ``ray_angle``, ``fraction``, ``complete``, and ``reason`` / ``kind`` if incomplete."""
     w, h = lens.size
     f = float(lens.K[0, 0])
     r_corner = 0.5 * np.hypot(w, h) / f
@@ -379,7 +340,12 @@ def measure_content_rect(frames: List[np.ndarray], thr: float = 12.0) -> Tuple[i
 
 
 DEFAULT_PARAMETERS = {
-    "rounds": 5,                      # maximum rounds; stops earlier once the markings stop growing (<= 1 %)
+    "rounds": 10,                     # maximum rounds; stops earlier once the camera stops moving (converge_px)
+    "converge_px": 0.2,               # a round whose camera moved less than this from its guide has converged
+    "freeze_px": 2.0,                 # the marking set is frozen once the camera moves less than this ...
+    "freeze_round": 4,                # ... or after this round at the latest
+    "frozen_search_px": 8.0,          # once frozen and settled: line search window either side of the projection
+    "frozen_arc_search_m": 0.5,       # ... and circle search window in pitch metres
     "first_round_outlier_px": 15.0,   # "painted elsewhere" threshold in round 1 (pinhole guide)
     "outlier_px": 3.0,                # the same from round 2 on, under the current lens
     "poly_degree": 6,
@@ -396,33 +362,28 @@ DEFAULT_PARAMETERS = {
     "physical_max_px": 0.05,          # physical gauge: warn if the refit moves the undistortion by more ...
     "physical_fail_px": 1.0,          # ... and fail beyond this
     "min_valid_fraction": 0.95,       # share of the frame the lens must map (see valid_region)
-    "collapse_ratio": 0.9,            # a round finding fewer than this share of the previous round's points ends the rounds
 }
 
 
-def _round_score(meta: Dict, max_rms_px: float) -> Tuple[int, float]:
-    """How well a round's lens explains the painted markings, comparable across rounds (whose detected sets and
-    outlier thresholds differ): the points on the markings it fits within ``max_rms_px`` RMS, then their
-    point-weighted RMS (lower is better). A round that drops markings, or keeps them only loosely, scores lower."""
-    good = [(meta["marking_points"][nm], r) for nm, r in meta["marking_rms_px"].items() if r <= max_rms_px]
-    n = sum(p for p, _ in good)
-    return n, -float(np.sqrt(sum(p * r * r for p, r in good) / n)) if n else float("-inf")
+def camera_change_px(cam_a: CameraModel, cam_b: CameraModel, pitch: SoccerPitch) -> float:
+    """Median px between two cameras' projections of a 1 m grid over the pitch, where both see it: how far a round
+    moved what the calibration is used for. A lens alone can trade with the pose (its own change then overstates
+    the instability), and it can swing beyond the outermost marking while staying put at the data (understates
+    it); the camera, lens and the clicks' pose together, shows both."""
+    length, width = pitch.PITCH_LENGTH, pitch.PITCH_WIDTH
+    gx, gy = np.meshgrid(np.arange(-length / 2, length / 2 + 0.5, 1.0), np.arange(-width / 2, width / 2 + 0.5, 1.0))
+    xy = np.c_[gx.ravel(), gy.ravel()]
+    pa, va = cam_a.project_ground(xy, return_valid=True)
+    pb, vb = cam_b.project_ground(xy, return_valid=True)
+    v = va & vb
+    return float(np.median(np.linalg.norm(pa[v] - pb[v], axis=1))) if v.any() else float("inf")
 
 
 def self_calibrate(frames: List[np.ndarray], raw: np.ndarray, pitch_xy: np.ndarray, pitch: SoccerPitch,
                    rect: Tuple[int, int, int, int], params: Optional[Dict] = None, progress=None
                    ) -> Tuple[AngularLensModel, List[Dict]]:
-    """A lens from the clicks ``raw`` (frame px) of the keypoints ``pitch_xy`` (pitch frame), the pitch model and
-    the markings painted in ``frames`` (static camera, content region ``rect``). Returns the lens and one log entry
-    per round.
-
-    Round 1 starts from a pinhole (f = half the content width). Each round fits f + pose under the current lens,
-    detects the markings around that projection and refits the lens; the next round searches around the new lens.
-    A pinhole guide misses the curved outer lines and makes them look misplaced, so round 1 keeps markings up to
-    ``first_round_outlier_px`` off and later rounds apply ``outlier_px`` under the current lens. Stops after
-    ``rounds`` or once the detected marking points stop growing, and returns the round whose lens fits the most
-    marking points within ``outlier_px`` (``_round_score``), not necessarily the last: a round can lose markings
-    the previous one fitted."""
+    """A lens from the keypoint clicks ``raw`` (frame px) of ``pitch_xy`` and the markings painted in ``frames``.
+    Returns the lens and one log entry per round. The rounds: docs/components/inference/calibration.md (Self-calibration rounds)."""
     params = {**DEFAULT_PARAMETERS, **(params or {})}
     off, content = np.array(rect[:2], dtype=np.float64), tuple(int(v) for v in rect[2:])
     lines, curves = straight_lines(pitch), pitch_curves(pitch)
@@ -431,53 +392,79 @@ def self_calibrate(frames: List[np.ndarray], raw: np.ndarray, pitch_xy: np.ndarr
                                  min_slope=float(params["min_slope"]),
                                  monotonic_weight=float(params["monotonic_weight"]))
     rounds = max(1, int(params["rounds"]))
+    converge_px, freeze_px = float(params["converge_px"]), float(params["freeze_px"])
+    freeze_round = int(params["freeze_round"])
+    frozen_px = float(params["frozen_search_px"])
+    narrow = {**params, "search_px": frozen_px, "arc_search_m": float(params["frozen_arc_search_m"]),
+              "arc_max_search_px": 2.0 * frozen_px}
 
     guide_lens = PinholeLens(content)
     canvas = (float(guide_lens.K_new[0, 0]), tuple(guide_lens.size_new))     # fixed across rounds: same zoom
     init = poly_from_lens(guide_lens, content, config.poly_degree)
-    lens, prev_points, log, best = None, -1, [], None
+    log, history, frozen = [], [], None           # history: (round index, lens, camera change from its guide)
     for k in range(rounds):
         guide = fit_raw(guide_lens, off, raw, pitch_xy)
         if guide is None:
+            if history:                           # keep what the earlier rounds found
+                logger.warning("lens solver: no physical pose from the clicks under the round-%d lens; stopping", k)
+                break
             raise ValueError(f"no physical camera pose from the clicks under the round-{k + 1} lens")
+        # frozen and settled within freeze_px: a narrow window keeps each marking on the same painted ridge (pitches
+        # carrying several sets of lines: in a wide window the nearest ridge can switch between neighbours as the
+        # guide moves a few px, and the rounds then never converge)
+        settled = bool(history) and history[-1][2] < freeze_px
         project = detection.guide_projector(CameraModel.from_params(guide_lens, guide["x"], off))
-        detected = detection.detect_markings(frames, project, lines, curves, rect, params)
+        detected = detection.detect_markings(frames, project, lines, curves, rect,
+                                             narrow if frozen is not None and settled else params)
+        if frozen is not None:
+            detected = {n: p for n, p in detected.items() if n in frozen}
         if not detected:
+            if history:
+                logger.warning("lens solver: no pitch markings found in round %d; stopping", k + 1)
+                break
             raise ValueError(f"no pitch markings found around the clicked keypoints (round {k + 1})")
         elements = [(name, pts - off, geometry[name]) for name, pts in detected.items()]
         n_points = sum(len(p) for p in detected.values())
-        outlier = float(params["first_round_outlier_px"]) if k == 0 else float(params["outlier_px"])
+        if frozen is not None:
+            outlier = float("inf")                # frozen: the set was judged already
+        else:
+            outlier = float(params["first_round_outlier_px"]) if k == 0 else float(params["outlier_px"])
         lens = fit_angular_lens_anchored(elements, content, init, (raw - off, pitch_xy), canvas, config,
                                          keypoint_weight=float(params["keypoint_weight"]), outlier_px=outlier,
                                          out_scale=params["out_scale"])
         m = lens.meta
+        new_pose = fit_raw(lens, off, raw, pitch_xy)
+        # round 1's guide is the pinhole: its change is not a convergence measure
+        change = (camera_change_px(CameraModel.from_params(guide_lens, guide["x"], off),
+                                   CameraModel.from_params(lens, new_pose["x"], off), pitch)
+                  if k > 0 and new_pose is not None else float("inf"))
+        history.append((k, lens, change))
         log.append(dict(round=k + 1, markings_detected=len(detected), points=n_points, lines=m["n_lines"],
                         arcs=m["n_arcs"], line_rms_px=m["line_rms_px"], arc_rms_px=m["arc_rms_px"],
-                        dropped=m["dropped_markings"], guide_rmse_px=rms(guide["res"])))
+                        dropped=m["dropped_markings"], guide_rmse_px=rms(guide["res"]),
+                        camera_change_px=change if np.isfinite(change) else None, frozen=frozen is not None))
         logger.info("lens solver: round %d/%d (%s guide): %d marking(s), %d point(s) | fitted %d line(s) + %d arc(s), "
-                    "RMS %.2f px lines, %.2f px arcs%s", k + 1, rounds, "pinhole" if k == 0 else "previous round's",
-                    len(detected), n_points, m["n_lines"], m["n_arcs"], m["line_rms_px"], m["arc_rms_px"],
+                    "RMS %.2f px lines, %.2f px arcs | camera moved %.2f px%s%s", k + 1, rounds,
+                    "pinhole" if k == 0 else "previous round's", len(detected), n_points, m["n_lines"], m["n_arcs"],
+                    m["line_rms_px"], m["arc_rms_px"], change, " (marking set frozen)" if frozen is not None else "",
                     f" | dropped {', '.join(m['dropped_markings'])}" if m["dropped_markings"] else "")
         if progress is not None:
             progress((k + 1) / rounds)
-        score = _round_score(m, float(params["outlier_px"]))
-        if best is None or score > best[0]:
-            best = (score, lens, k)
-        if k > 0 and n_points < prev_points * float(params["collapse_ratio"]):
-            # sportvid addition: the previous round's lens finds far fewer markings than its own guide did (it bends
-            # where there are no markings); no later round would recover them
-            logger.info("lens solver: round %d found %d point(s) after %d, stopping", k + 1, n_points, prev_points)
+        if change < converge_px:
             break
-        if k > 0 and n_points <= prev_points * 1.01:
-            break                                    # nothing new found with the better lens: converged
-        prev_points = n_points
+        if frozen is None and k > 0 and (change < freeze_px or k + 1 >= freeze_round):
+            frozen = set(m["markings"])
+            logger.info("lens solver: marking set frozen after round %d: %s", k + 1, ", ".join(sorted(frozen)))
         guide_lens, init = lens, lens.undist_poly
-    (n_good, _), lens, k_best = best
+    k_best, lens, change = min(history, key=lambda t: t[2])
+    converged = change < converge_px
     for entry in log:
         entry["kept"] = entry["round"] == k_best + 1
-    logger.info("lens solver: keeping round %d of %d: %d point(s) on markings it fits within %.1f px RMS",
-                k_best + 1, len(log), n_good, float(params["outlier_px"]))
-    lens.meta.update(content_rect=[int(v) for v in rect], rounds=len(log), best_round=k_best + 1)
+    logger.info("lens solver: %s round %d of %d (camera moved %.2f px from its guide)",
+                "converged at" if converged else "not converged; keeping", k_best + 1, len(log), change)
+    lens.meta.update(content_rect=[int(v) for v in rect], rounds=len(log), best_round=k_best + 1,
+                     converged=bool(converged), round_change_px=float(change) if np.isfinite(change) else None,
+                     frozen_markings=sorted(frozen) if frozen is not None else None)
     return lens, log
 
 

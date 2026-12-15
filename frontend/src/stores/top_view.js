@@ -5,15 +5,11 @@ import { useBboxesStore } from "@/stores/bboxes";
 import { useCalibrationAssetStore } from "@/stores/calibration_asset";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
+import { usePluginRunStore } from "@/stores/plugin_run";
 import { fromPosDataObject } from "../plugins/compact_posdata";
+import { playAreaFromPitchPoints, smallestAreaHolding } from "@/plugins/play_area";
 
-// Trailing index used to tag each merged tracklet with the plugin run it was physically
-// loaded from (see _mergeRawBboxSources below). team_id is a mutable field that edits can
-// freely change -- including across the "0 = ball" boundary -- so it can no longer be used
-// to infer which backend PluginRunResult a bbox entry lives in once it's been reassigned.
-// Consumers (e.g. ModalBboxUpdate.vue) should read bbox[BBOX_SOURCE_RUN_IDX] to know which
-// plugin run to send edits/deletes to. Only ever set in-memory on the merged copies; never
-// sent back to the backend, which re-reads its own stored blob by run id.
+// Index of the plugin run a merged tracklet was loaded from (team_id can't tell once edited); in-memory only.
 export const BBOX_SOURCE_RUN_IDX = 10;
 
 export const useTopViewStore = defineStore(
@@ -23,6 +19,7 @@ export const useTopViewStore = defineStore(
     const calibrationAssetStore = useCalibrationAssetStore();
     const playerStore = usePlayerStore();
     const pluginRunResultStore = usePluginRunResultStore();
+    const pluginRunStore = usePluginRunStore();
 
     const { t } = useI18n();
 
@@ -33,13 +30,7 @@ export const useTopViewStore = defineStore(
       topViewSize.value = size;
     };
 
-    // Kept as this store's own local (persisted) state rather than proxying
-    // through the visualization store: currentAreaSize is set together with
-    // currentSport.areaImage/widthRel/heightRel in the same onSportChange()
-    // call below, and those live here too — cross-store proxying introduced a
-    // circular import (top_view <-> visualization) that caused the two to
-    // desync after a reload (pitch image stuck on "full" while player/zone
-    // positions correctly used the restored area).
+    // Kept here, not in visualizationStore: set with currentSport in onSportChange(); proxying caused a circular import.
     const currentAreaSize = ref("full");
 
     const currentSport = ref({
@@ -237,14 +228,13 @@ export const useTopViewStore = defineStore(
       });
     };
 
+    // Area size picked in the display settings or the position data dialog.
+    const selectAreaSize = (areaSize) => onSportChange(currentSport.value.title, areaSize);
+
     const setSportFromVideo = (sportKey, areaSize) => {
       const sport = sports.value.find((s) => s.key === sportKey);
       if (!sport) return;
-      // Keep whatever area size was already selected (currentAreaSize is
-      // persisted across reloads, see its definition above) instead of always
-      // forcing it back to "full" on mount — but only if it's actually a
-      // valid area for this sport (a different video's sport might not define
-      // e.g. "halfLeft").
+      // Keep the persisted area size if this sport defines it.
       const effectiveAreaSize =
         areaSize ?? (sport.areas?.[currentAreaSize.value] ? currentAreaSize.value : "full");
       onSportChange(sport.title, effectiveAreaSize);
@@ -333,11 +323,7 @@ export const useTopViewStore = defineStore(
       return num != null ? num : entityId;
     };
 
-    // Display name for a team_id: the custom name from meta if one was set, otherwise a
-    // stable "Team A"/"Team B"/... fallback letter derived from ascending team_id order
-    // among real player teams (team_id >= 3). Shared so the matchup title and the
-    // toggle-entities overlays (TopView, VideoPlayer) always agree on which letter a given
-    // team_id maps to, instead of each falling back to the raw numeric id on its own.
+    // Team name from meta, else "Team A", "Team B", … by ascending team_id (>= 3), shared by all views.
     const getTeamDisplayName = (teamId) => {
       const meta = metaDataTopView.value;
       const tid = Number(teamId);
@@ -362,6 +348,49 @@ export const useTopViewStore = defineStore(
     // no role in the merge logic itself.
     const teamClusteringRunId = ref(null);
     const reidRunId = ref(null);
+    // pitch_filter run applied on top (mergePitchFilter); browser-only like the ReID merge, so redone on reload.
+    const pitchFilterRunId = ref(null);
+
+    // Play area of the applied pitch_filter run (plugins/play_area.js, position-data coordinates); null without a
+    // filter or for one on the whole pitch. Tied to pitchFilterRunId, so every reset of that clears it too.
+    const _playArea = shallowRef({ runId: null, polygon: null });
+    const activePlayArea = computed(() =>
+      pitchFilterRunId.value && _playArea.value.runId === pitchFilterRunId.value
+        ? _playArea.value.polygon
+        : null
+    );
+    // On by default: with such a filter applied, the analysis view counts and shows only its play area, on every
+    // area size (outside dimmed, space control and effective playing space cut to it, KPI zones and heatmap points
+    // limited to it). Switched off in the display settings or the KPI zone picker; without a play area it does
+    // nothing. Persisted.
+    const limitToPlayArea = ref(true);
+    // The filter run limitToPlayArea was last set for: another one switches it back on, the same one merged again
+    // after a reload keeps the user's choice. Persisted.
+    const limitToPlayAreaRunId = ref(null);
+    const limitedPlayArea = computed(() => (limitToPlayArea.value ? activePlayArea.value : null));
+
+    // Area size "play area": zooms to the smallest preset that holds it.
+    const selectPlayArea = () => {
+      if (!activePlayArea.value) return;
+      onSportChange(
+        currentSport.value.title,
+        smallestAreaHolding(currentSport.value.areas, activePlayArea.value)
+      );
+    };
+
+    // The run's play area: from its result's meta_data (tasks/pitch_filter.py), else (runs from before that) from
+    // pitch_limiter clicked on the pitch model; video clicks of such runs can't be mapped here, so no play area.
+    function _playAreaOf(metaData, parameters) {
+      let meta = {};
+      try {
+        meta = metaData ? JSON.parse(metaData) : {};
+      } catch {
+        meta = {};
+      }
+      if ("play_area" in meta) return playAreaFromPitchPoints(meta.play_area);
+      if ((parameters?.pitch_limiter_space ?? "pitch") !== "pitch") return null;
+      return playAreaFromPitchPoints(parameters?.pitch_limiter);
+    }
 
     // Foot points projected onto the pitch by the backend (calibration_assets/project: homography + lens), by
     // "x,y" of the video point. Box positions never change client-side (edits and merges only touch ids/teams,
@@ -390,7 +419,7 @@ export const useTopViewStore = defineStore(
     }
 
     // Projects a plain-object bbox dataset (time -> [tracklet, ...]) onto the pitch, matching the tracklet
-    // layout produced by bytetrack/object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
+    // layout produced by object_tracker (b[3]/b[4] = foot x/y); boxes the calibration can't map
     // (beyond its lens's range) are dropped. Null without a calibration.
     async function _projectBboxDataToPitch(bboxData) {
       if (!calibrationAssetStore.calibrationMatrix) return null;
@@ -413,11 +442,7 @@ export const useTopViewStore = defineStore(
       return transformed;
     }
 
-    // Combines the player run's raw bboxes (bboxesStore.bboxDataActive) with the
-    // separately-tracked ball run's raw bboxes (bboxesStore.bboxBallDataActive), both in
-    // video-space (b[5..8] = x,y,w,h), keyed by frame time. Re-parses fresh each call so
-    // callers can safely pass the result into _projectBboxDataToPitch (which mutates
-    // its input in place) without corrupting bboxDataInterpolated.
+    // Player + ball raw bboxes (video space, b[5..8] = x,y,w,h) by frame time, freshly parsed (the projection mutates its input).
     function _mergeRawBboxSources() {
       const tagSource = (boxes, runId) =>
         boxes.map((b) => {
@@ -454,11 +479,7 @@ export const useTopViewStore = defineStore(
       };
     }
 
-    // Rebuilds bboxDataInterpolated (video overlay) and positionDataTopView (pitch view)
-    // from the current player + ball raw sources, then the aggregates. Called after loading either
-    // run and after editing/deleting a bbox in either run, so the merged view never goes stale. The
-    // pitch projection comes from the backend: a rebuild superseded by a newer one while waiting
-    // for it is dropped.
+    // Rebuilds the video overlay and the pitch view from the raw player + ball sources; a superseded rebuild is dropped.
     let _mergeRequest = 0;
     async function _applyMergedBboxData() {
       bboxesStore.bboxDataInterpolated = _mergeRawBboxSources();
@@ -542,7 +563,7 @@ export const useTopViewStore = defineStore(
 
     async function transformBBoxToPositionDataTopView(
       calibrationAssetId,
-      bytetrackPluginId,
+      objectTrackerPluginId,
       updatedBboxes = null
     ) {
       calibrationAssetStore.loadCalibrationAsset(calibrationAssetId);
@@ -556,7 +577,8 @@ export const useTopViewStore = defineStore(
         // was active before, so it no longer applies here.
         teamClusteringRunId.value = null;
         reidRunId.value = null;
-        await bboxesStore.loadBboxData(bytetrackPluginId);
+        pitchFilterRunId.value = null;
+        await bboxesStore.loadBboxData(objectTrackerPluginId);
       }
 
       if (bboxesStore.bboxDataActive && bboxesStore.bboxDataActive.length > 0) {
@@ -564,13 +586,7 @@ export const useTopViewStore = defineStore(
       }
     }
 
-    // Merges an optional, separately-run ball-tracking result (object_tracker plugin run
-    // without a tracker, filtered to the ball class) into the currently loaded
-    // positionDataTopView and bboxesStore.bboxDataInterpolated, so both the pitch view and
-    // the video overlay (VideoPlayer.vue) render the ball. The ball run's own state
-    // (bboxBallDataActive/bboxBallMetaData/bboxBallPluginRunId) is tracked separately from
-    // bboxesStore.bboxDataActive/bboxPluginRunId, which must keep pointing at the player
-    // run for bbox editing. Plain-object path only (no manual/Compact merge).
+    // Merges a separate ball-tracking run into the pitch view and video overlay; its state stays apart from the player run.
     async function mergeBallTracking(calibrationAssetId, ballPluginRunId) {
       if (!ballPluginRunId) return;
 
@@ -600,23 +616,11 @@ export const useTopViewStore = defineStore(
       await _applyMergedBboxData();
     }
 
-    // team_clustering writes raw cluster indices (0..K-1, or -1 for HDBSCAN noise) into
-    // TeamsData, not the app's TeamId convention (0=ball, 1=bystander, 2=referee, 3+=teams,
-    // see inference_ray/.../object_tracker.py's TeamId enum and visualization.js's
-    // teamColorMapping). Cluster 0/1 must not be written to b[1] as-is, or players would be
-    // misclassified as ball/bystander -- offset active clusters into the team range and map
-    // noise to "bystander" (no confident team assignment).
+    // Cluster labels -> TeamId: clusters offset into the team range (3+), noise (-1) -> bystander.
     const TEAM_CLUSTER_LABEL_OFFSET = 3;
     const TEAM_CLUSTER_NOISE_TEAM_ID = 1;
 
-    // Applies a separately-run team_clustering result (TeamsData: {frame_time: {track_id:
-    // cluster_label}}) onto the currently loaded player run by overwriting b[1] (team_id) in
-    // bboxesStore.bboxDataActive, then persists (bakes) that result back into the tracker run
-    // itself (see the bboxesStore.replaceBboxData call below) -- not a live overlay like
-    // mergeBallTracking. ModalBboxUpdate.vue lets users manually correct individual team
-    // assignments afterwards; baking ensures those edits land on -- and stay on -- the same
-    // data a reload sees, instead of a browser-only copy that a reload or an unrelated edit's
-    // server response would silently revert.
+    // Applies a team_clustering result to the player run's team ids and bakes it into the tracker run (docs/components/frontend/data-stores.md, Merges).
     async function mergeTeamAssignment(teamClusteringPluginRunId) {
       if (!teamClusteringPluginRunId) return;
 
@@ -647,38 +651,78 @@ export const useTopViewStore = defineStore(
 
       await _applyMergedBboxData();
 
-      // Bake the merge into the tracker run itself instead of leaving it as a browser-only
-      // overlay: without this, any bbox edit's response (the tracker run's own un-merged
-      // data) or a page reload had to reapply the merge from teamsMapping from scratch,
-      // silently clobbering any manual per-box team correction made afterward via
-      // ModalBboxUpdate.vue. Once persisted, the tracker run's own data already carries the
-      // team ids, so clear the flag -- _restoreTracker (position_data.js) and
-      // bboxesStore.updateBboxData/deleteBboxData then treat it like a plain tracker run,
-      // and further edits (including bulk "all team" ones) persist normally since the
-      // backend's team_id now genuinely matches what's displayed.
+      // Baked into the tracker run: clear the flag so it is treated as a plain tracker run from now on.
       try {
         const res = await bboxesStore.replaceBboxData(bboxesStore.bboxPluginRunId, bakedBboxes);
-        if (res.status === "ok") {
-          bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
-          teamClusteringRunId.value = null;
-          _recomputeAggregates(_combinedStoredMeta());
-        }
+        bboxesStore.bboxMetaData = res.entry.meta_data ?? bboxesStore.bboxMetaData;
+        teamClusteringRunId.value = null;
+        _recomputeAggregates(_combinedStoredMeta());
       } catch (e) {
-        // Persist failed (e.g. offline) -- leave teamClusteringRunId set so the merge is
+        // Persist failed (e.g. offline or a server error) -- leave teamClusteringRunId set so the merge is
         // retried client-side (and baking re-attempted) on the next reload/edit instead of
         // being silently lost.
         console.error("Failed to persist team assignment merge", e);
       }
     }
 
-    // Applies a separately-run osnet_reid result (ReIDData: {frame_time: {old_track_id:
-    // new_reid_id}}) onto the currently loaded player run by overwriting b[0] (track_id/
-    // player_id) in bboxesStore.bboxDataActive. Like mergeTeamAssignment, this is a ONE-TIME
-    // mutation of the source and must run AFTER mergeTeamAssignment, since team_clustering's
-    // mapping is keyed by the ORIGINAL object_tracker track_ids -- swapping b[0] first would
-    // break that lookup. The raw reid mapping is also stashed on bboxesStore.bboxReidMapping
-    // so bbox edits/deletes (updateBboxData/deleteBboxData) can translate the currently
-    // displayed (new) id back to the original track_id the backend still knows about.
+    const BYSTANDER_TEAM_ID = 1;
+    const UNTRACKED_ID = 0; // ball and untracked detections, never judged by the pitch filter
+
+    // Applies a pitch_filter run to the player run: the tracks it labelled bystander become bystanders, the ones it
+    // removed are dropped (docs/components/frontend/data-stores.md, Merges). The filter keeps the tracker's track
+    // ids, so this runs after mergeTeamAssignment (a team mapping from the unfiltered run would otherwise give the
+    // off-pitch tracks a team again) and before mergeReid (which replaces the ids). Not baked into the tracker run:
+    // a filter with action "remove" would delete its tracks for good.
+    async function mergePitchFilter(pitchFilterPluginRunId) {
+      if (!pitchFilterPluginRunId) return;
+
+      const results = await pluginRunResultStore.forPluginRunWithData(
+        pitchFilterPluginRunId,
+        playerStore.videoId
+      );
+      const filterResult = results.find((r) => r.data?.bboxes !== undefined);
+      if (!filterResult) return;
+
+      const filterRaw = JSON.parse(filterResult.data.bboxes || "{}");
+      const kept = new Set();
+      const bystanders = new Set();
+      for (const boxes of Object.values(filterRaw)) {
+        for (const b of boxes) {
+          kept.add(b[0]);
+          if (b[1] === BYSTANDER_TEAM_ID) bystanders.add(b[0]);
+        }
+      }
+
+      // Only a "remove" filter drops tracks: missing from its result may also mean renamed in the tracker run
+      // since (a bbox edit), and such a track must not vanish under a "bystander" filter. Unknown run (list not
+      // loaded yet after a reload): treated as "bystander", which drops nothing.
+      const filterRun = pluginRunStore.state.pluginRuns?.[pitchFilterPluginRunId];
+      const removes = filterRun?.parameters?.action === "remove";
+      _playArea.value = {
+        runId: pitchFilterPluginRunId,
+        polygon: _playAreaOf(filterResult.data.meta_data, filterRun?.parameters),
+      };
+      if (limitToPlayAreaRunId.value !== pitchFilterPluginRunId) {
+        limitToPlayAreaRunId.value = pitchFilterPluginRunId;
+        limitToPlayArea.value = true;
+      }
+
+      const playerRaw = bboxesStore.bboxDataActive ? JSON.parse(bboxesStore.bboxDataActive) : {};
+      for (const [frameTime, boxes] of Object.entries(playerRaw)) {
+        playerRaw[frameTime] = boxes
+          .filter((b) => !removes || b[0] === UNTRACKED_ID || kept.has(b[0]))
+          .map((b) => {
+            if (b[0] !== UNTRACKED_ID && bystanders.has(b[0])) b[1] = BYSTANDER_TEAM_ID;
+            return b;
+          });
+      }
+      bboxesStore.bboxDataActive = JSON.stringify(playerRaw);
+      pitchFilterRunId.value = pitchFilterPluginRunId;
+
+      await _applyMergedBboxData();
+    }
+
+    // Applies an osnet_reid result to the player ids, after mergeTeamAssignment (docs/components/frontend/data-stores.md, Merges).
     async function mergeReid(reidPluginRunId) {
       if (!reidPluginRunId) return;
 
@@ -728,18 +772,8 @@ export const useTopViewStore = defineStore(
       await _applyMergedBboxData();
     }
 
-    // Mirrors what BoundingBoxesChange applies server-side (backend/.../views/bounding_boxes.py),
-    // but onto the client-only merged bboxDataActive instead of trusting the server's response as
-    // the new source of truth. Needed whenever a merge is still browser-only: an active
-    // mergeReid (never baked into the backend, unlike mergeTeamAssignment -- see its own
-    // comment), or the brief window before a fresh mergeTeamAssignment's own bake call has
-    // resolved. In both cases the server's response is still the run's raw (un-merged) data --
-    // replacing bboxDataActive with it would silently drop the merge for every row except the
-    // one just edited (bboxesStore.updateBboxData routes here instead of
-    // transformBBoxToPositionDataTopView whenever teamClusteringRunId/reidRunId is set).
-    // bboxData is the UN-translated (as-displayed) edit request -- i.e. before bboxesStore.translatePlayerId
-    // reverses a reid id back to its original track_id -- since the merged bboxDataActive already
-    // stores reid/cluster-translated ids that match what's shown on screen.
+    // Applies a BoundingBoxesChange edit to the merged data while a merge is browser-only (docs/components/frontend/data-stores.md, Merges).
+    // `bboxData` is the as-displayed (untranslated) request.
     async function applyLocalBboxEdit(bboxData) {
       const playerRaw = bboxesStore.bboxDataActive ? JSON.parse(bboxesStore.bboxDataActive) : {};
 
@@ -842,26 +876,28 @@ export const useTopViewStore = defineStore(
         .sort((a, b) => a - b);
     });
 
-    const currentFrameKey = computed(() => {
-      const data = positionDataTopView.value;
-      if (!data) return undefined;
+    // Unrounded playback time (ms) while a playback runs, set every animation frame by TopView.vue, so the pitch
+    // view moves between the data frames instead of stepping from one to the next; null when nothing plays (the
+    // frame-rounded time is used then). Not persisted.
+    const renderTimeMs = ref(null);
 
-      const target =
-        Number(playerStore.isSynced ? playerStore.currentTime : currentTime.value) +
-        Number(currentTimeOffset.value);
+    // Positions are blended between two consecutive data frames at most this far apart; a longer step is a gap
+    // in the data and is not bridged (the earlier frame is shown until the next one).
+    const MAX_BLEND_GAP_MS = 250;
 
-      if (_isCompact.value) {
-        const idx = data.getFrameIndex(target);
-        return idx >= 0 ? data.getTimestamp(idx) : undefined;
-      }
+    const _frameTime = () =>
+      Number(playerStore.isSynced ? playerStore.currentTime : currentTime.value) +
+      Number(currentTimeOffset.value);
 
-      // Fallback for plain-object mode (bbox path)
+    // Index of the last data frame at or before `target`: -1 before the first frame of compact data, 0 for plain
+    // data (whose first frame is shown from the start).
+    function _frameIndexAt(target) {
+      if (_isCompact.value) return positionDataTopView.value.getFrameIndex(target);
       const keys = sortedFrameKeys.value;
-      if (!keys.length) return undefined;
+      if (!keys.length) return -1;
       let lo = 0;
       let hi = keys.length - 1;
-      if (target < keys[0]) return keys[0];
-      if (target >= keys[hi]) return keys[hi];
+      if (target >= keys[hi]) return hi;
       while (lo < hi) {
         const mid = (lo + hi + 1) >>> 1;
         if (keys[mid] <= target) {
@@ -870,19 +906,61 @@ export const useTopViewStore = defineStore(
           hi = mid - 1;
         }
       }
-      return keys[lo];
+      return lo;
+    }
+
+    const _frameTimestamp = (i) =>
+      _isCompact.value ? positionDataTopView.value.getTimestamp(i) : sortedFrameKeys.value[i];
+
+    const _frameByIndex = (i) =>
+      _isCompact.value
+        ? positionDataTopView.value.getFrameByIndex(i)
+        : positionDataTopView.value[sortedFrameKeys.value[i]] || [];
+
+    const currentFrameKey = computed(() => {
+      if (!positionDataTopView.value) return undefined;
+      const i = _frameIndexAt(_frameTime());
+      return i >= 0 ? _frameTimestamp(i) : undefined;
     });
 
-    // Materialized players for the current frame. Components should use this
-    // instead of positionDataTopView[frameKey] for single-frame access.
+    // Materialized players at the current time. Components should use this instead of positionDataTopView[frameKey]
+    // for single-frame access. Between two data frames an entity present in both (same id and team) is placed
+    // linearly between its two positions, by time; the rows are copies, the data itself is never changed.
     const currentFramePlayers = computed(() => {
-      const data = positionDataTopView.value;
-      const fk = currentFrameKey.value;
-      if (!data || fk === undefined) return [];
-      if (_isCompact.value) {
-        return data.getFrame(fk);
-      }
-      return data[fk] || [];
+      if (!positionDataTopView.value) return [];
+      const target =
+        renderTimeMs.value === null
+          ? _frameTime()
+          : renderTimeMs.value + Number(currentTimeOffset.value);
+      const i = _frameIndexAt(target);
+      if (i < 0) return [];
+      const frame = _frameByIndex(i);
+      const t0 = _frameTimestamp(i);
+      const t1 = _frameTimestamp(i + 1);
+      if (t1 === undefined || target <= t0 || t1 - t0 > MAX_BLEND_GAP_MS) return frame;
+
+      // Only entities that occur once in both frames are blended: untracked boxes (id 0, e.g. untracked ball
+      // candidates or a detection-only run) share their key and can't be paired.
+      const byKey = (rows) => {
+        const map = new Map();
+        for (const p of rows) {
+          const key = `${p[1]}_${p[0]}`;
+          map.set(key, map.has(key) ? null : p);
+        }
+        return map;
+      };
+      const alpha = (target - t0) / (t1 - t0);
+      const current = byKey(frame);
+      const next = byKey(_frameByIndex(i + 1));
+      return frame.map((p) => {
+        const key = `${p[1]}_${p[0]}`;
+        const q = current.get(key) && next.get(key);
+        if (!q) return p;
+        const blended = p.slice();
+        blended[3] = p[3] + (q[3] - p[3]) * alpha;
+        blended[4] = p[4] + (q[4] - p[4]) * alpha;
+        return blended;
+      });
     });
 
     /**
@@ -971,6 +1049,12 @@ export const useTopViewStore = defineStore(
       onSportChange,
       setSportFromVideo,
       currentAreaSize,
+      selectAreaSize,
+      activePlayArea,
+      limitToPlayArea,
+      limitToPlayAreaRunId,
+      limitedPlayArea,
+      selectPlayArea,
       showItems,
       showSpaceControl,
       viewSpaceControl,
@@ -989,6 +1073,8 @@ export const useTopViewStore = defineStore(
       mergeReid,
       teamClusteringRunId,
       reidRunId,
+      pitchFilterRunId,
+      mergePitchFilter,
       refreshBallBboxData,
       applyLocalBboxEdit,
       applyLocalBboxDelete,
@@ -1021,6 +1107,7 @@ export const useTopViewStore = defineStore(
       currentFrameKey,
       sortedFrameKeys,
       currentTimeOffset,
+      renderTimeMs,
     };
   },
   {
@@ -1028,11 +1115,14 @@ export const useTopViewStore = defineStore(
       pick: [
         "currentSport",
         "currentAreaSize",
+        "limitToPlayArea",
+        "limitToPlayAreaRunId",
         "showSportZones",
         "gridLongitudinal",
         "gridTransverse",
         "teamClusteringRunId",
         "reidRunId",
+        "pitchFilterRunId",
       ],
       storage: sessionStorage,
     },

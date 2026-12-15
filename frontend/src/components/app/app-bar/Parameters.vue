@@ -100,7 +100,11 @@
 
       <v-select
         v-model="parameter.value"
-        :items="objectTrackerPlayerRuns"
+        :items="
+          parameter.includePitchFilterRuns
+            ? objectTrackerAndPitchFilterRuns
+            : objectTrackerPlayerRuns
+        "
         :label="parameter.text"
         :hint="parameter.hint"
         item-title="name"
@@ -420,6 +424,7 @@
         v-if="parameter.field == 'slider'"
         :key="parameter.name"
         :data-tour="parameter.dataTour || undefined"
+        :class="{ 'hint-warning mb-4': parameter.hintWarning }"
       >
         <v-row v-if="parameter.hint_left && parameter.hint_right">
           <v-col cols="3" style="display: flex; justify-content: flex-end">
@@ -437,7 +442,11 @@
               :hint="parameter.hint"
               thumb-label="always"
               persistent-hint
-            />
+            >
+              <template v-if="parameter.hintWarning" #message="{ message }">
+                <v-icon size="small" class="mr-1">mdi-alert-circle-outline</v-icon>{{ message }}
+              </template>
+            </v-slider>
           </v-col>
           <v-col cols="3">{{ parameter.hint_right }}</v-col>
         </v-row>
@@ -455,7 +464,11 @@
           thumb-label="always"
           persistent-hint
           class="mt-4"
-        />
+        >
+          <template v-if="parameter.hintWarning" #message="{ message }">
+            <v-icon size="small" class="mr-1">mdi-alert-circle-outline</v-icon>{{ message }}
+          </template>
+        </v-slider>
       </div>
 
       <div v-if="parameter.field == 'buttongroup'" :key="parameter.name" class="mt-8">
@@ -483,30 +496,6 @@
         </v-btn-toggle>
       </div>
 
-      <div v-if="parameter.field == 'image_input'" :key="parameter.name">
-        <v-file-input
-          v-model="parameter.file"
-          :label="parameter.text"
-          :hint="parameter.hint"
-          accept="image/jpeg"
-          persistent-hint
-          filled
-          prepend-icon=" mdi-camera"
-        />
-      </div>
-
-      <div v-if="parameter.field == 'csv_input'" :key="parameter.name">
-        <v-file-input
-          v-model="parameter.file"
-          :label="parameter.text"
-          :hint="parameter.hint"
-          accept="text/csv"
-          persistent-hint
-          filled
-          prepend-icon=" mdi-file-delimited-outline"
-        />
-      </div>
-
       <div v-if="parameter.field == 'checkbox'" :key="parameter.name">
         <v-checkbox
           v-model="parameter.value"
@@ -523,6 +512,16 @@
            parameters because that is where it is needed, and because it decides which
            calibration plugin the run uses. Saved when the run is started, see
            applyLensProfileSelection. -->
+      <!-- Pitch filter play area: preset, or points on the pitch model / video frame (PlayAreaEditor.vue); the
+           calibration picked in the same form is used to preview it in the other view. -->
+      <div v-if="parameter.field == 'play_area'" :key="parameter.name" class="mb-4">
+        <v-divider class="mt-2 mb-6" />
+        <PlayAreaEditor
+          v-model="parameter.value"
+          :calibrationId="calibrationIdFor(parameter) || null"
+        />
+      </div>
+
       <div v-if="parameter.field == 'select_lens_profile'" :key="parameter.name">
         <LensProfileSelect v-model="parameter.value" :video="playerStore.video" class="mb-6" />
         <v-divider class="mb-4" />
@@ -539,6 +538,7 @@ import { useCalibrationAssetStore } from "@/stores/calibration_asset";
 import { useTopViewStore } from "@/stores/top_view";
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";
 import LensProfileSelect from "@/components/video/LensProfileSelect.vue";
+import PlayAreaEditor from "@/components/position-data/PlayAreaEditor.vue";
 import { useExportStore } from "@/stores/export";
 import { usePositionDataStore } from "@/stores/position_data";
 import { useVisualizationStore } from "@/stores/visualization";
@@ -762,11 +762,15 @@ const calibrationAssets = computed(() => {
   return Object.values(calibrationAssetStore.calibrationAssetsList);
 });
 
+// The value of the calibration field a play_area field previews through (its `calibrationParam`).
+const calibrationIdFor = (parameter) =>
+  props.parameters.find((p) => p.name === parameter.calibrationParam)?.value;
+
 const trackingDatasets = computed(() => {
   return Object.values(positionDataStore.positionDataList);
 });
 
-const { objectTrackerPlayerRuns } = useObjectTrackerPlayerRuns();
+const { objectTrackerPlayerRuns, objectTrackerAndPitchFilterRuns } = useObjectTrackerPlayerRuns();
 
 onMounted(() => {
   calibrationAssetStore.loadCalibrationAssetsList();
@@ -780,5 +784,15 @@ onMounted(() => {
 <style scoped>
 .checkbox-label-spacing .v-label {
   margin-left: 6px;
+}
+
+/* `hintWarning` on a parameter: its hint is a warning (orange, full opacity, icon) instead of
+   the usual grey helper text. */
+.hint-warning :deep(.v-messages) {
+  opacity: 1;
+}
+.hint-warning :deep(.v-messages__message) {
+  color: rgb(var(--v-theme-warning));
+  line-height: 1.3;
 }
 </style>

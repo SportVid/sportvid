@@ -9,11 +9,7 @@ export const usePluginRunResultStore = defineStore("pluginRunResult", () => {
   const pluginRunResultList = ref([]);
   // True while at least one fetchForVideo request is in flight (see pendingFetches).
   const isLoading = ref(false);
-  // Coalesces identical concurrent fetchForVideo calls (same params) onto one request/promise,
-  // instead of a single global "isLoading" flag that silently dropped any call arriving while
-  // another (possibly unrelated) fetch was in flight -- e.g. ModalPositionDataSelect's onMounted
-  // fetch losing the race against video.js's own fetchForVideo on video load, leaving its
-  // object-/ball-tracker classification stuck on stale/incomplete results.
+  // Coalesces identical concurrent fetchForVideo calls onto one promise.
   const pendingFetches = new Map();
 
   const get = (id) => pluginRunResults[id];
@@ -70,9 +66,9 @@ export const usePluginRunResultStore = defineStore("pluginRunResult", () => {
     const promise = (async () => {
       try {
         const res = await axios.get(`${config.API_LOCATION}/plugin/run/result/list`, { params });
-        if (res.data.status === "ok") {
-          updateAll(res.data.entries);
-        }
+        updateAll(res.data.entries);
+      } catch (error) {
+        console.error("Failed to list plugin results:", error);
       } finally {
         pendingFetches.delete(key);
         if (pendingFetches.size === 0) {

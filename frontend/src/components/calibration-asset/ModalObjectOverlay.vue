@@ -95,6 +95,16 @@
     </div>
 
     <v-btn
+      icon="mdi-close"
+      variant="plain"
+      color="grey-darken-3"
+      :title="$t('button.cancel') + ' (Esc)'"
+      style="position: absolute; top: 12px; right: 12px; z-index: 1"
+      @click.stop="cancelPlacement"
+      @mousemove.stop="hideZoom"
+    />
+
+    <v-btn
       v-if="calibrationAssetStore.calibrationAssetType === 'segment'"
       @click="finishSegment"
       :disabled="currentSegmentPoints.length < 2"
@@ -115,7 +125,7 @@
         border: '2px solid black',
         borderRadius: '4px',
         pointerEvents: 'none',
-        background: '#000',
+        background: '#fff',
       }"
     />
   </div>
@@ -159,6 +169,19 @@ const setVideoObject = (event) => {
     currentSegmentPoints.value.push({ x: normX, y: normY });
   }
 };
+// Leaves placement mode without touching the object: deactivating it unmounts this overlay
+// (AnalysisView renders it only while an object is active).
+const cancelPlacement = () => {
+  currentSegmentPoints.value = [];
+  calibrationAssetStore.calibrationAssetObjects.forEach((object) => {
+    object.active = false;
+  });
+};
+const onKeydown = (event) => {
+  if (event.key === "Escape") cancelPlacement();
+};
+window.addEventListener("keydown", onKeydown);
+
 const finishSegment = () => {
   if (currentSegmentPoints.value.length > 1) {
     calibrationAssetStore.setVideoObject(currentSegmentPoints.value);
@@ -199,6 +222,8 @@ const showZoom = ref(false);
 const zoomSize = 120;
 const zoomScale = ref(2.5);
 const zoomPos = ref({ x: 0, y: 0 });
+// Half the loupe's source window, in video pixels.
+const srcHalf = zoomSize / zoomScale.value / 2;
 
 const onMouseMove = (event) => {
   const rect = videoOverlayElement.value?.getBoundingClientRect();
@@ -210,7 +235,16 @@ const onMouseMove = (event) => {
   const localX = event.clientX - rect.left;
   const localY = event.clientY - rect.top;
 
-  if (localX < 0 || localY < 0 || localX > rect.width || localY > rect.height) {
+  // Keep the loupe a little past the frame edge: as long as part of its source window still
+  // overlaps the frame there is something to see. Only once it shows no image at all, hide it.
+  const marginX = rect.width ? srcHalf / (videoOverlayElement.value.width / rect.width || 1) : 0;
+  const marginY = rect.height ? srcHalf / (videoOverlayElement.value.height / rect.height || 1) : 0;
+  if (
+    localX <= -marginX ||
+    localY <= -marginY ||
+    localX >= rect.width + marginX ||
+    localY >= rect.height + marginY
+  ) {
     hideZoom();
     return;
   }
@@ -244,32 +278,50 @@ const drawZoom = () => {
   const scaleFactorX = videoW / rect.width;
   const scaleFactorY = videoH / rect.height;
 
-  const srcHalfW = zoomSize / zoomScale.value / 2;
-  const srcHalfH = zoomSize / zoomScale.value / 2;
+  const srcHalfW = srcHalf;
+  const srcHalfH = srcHalf;
 
   const centerX = zoomPos.value.x * scaleFactorX;
   const centerY = zoomPos.value.y * scaleFactorY;
 
-  let sx = centerX - srcHalfW;
-  let sy = centerY - srcHalfH;
-  let sw = srcHalfW * 2;
-  let sh = srcHalfH * 2;
+  // Keep the source window centred on the cursor even at the frame edge, so the crosshair always
+  // marks the exact point that gets placed. Only the part inside the frame is drawn; the rest of
+  // the loupe shows the overlay's white background.
+  const sx = centerX - srcHalfW;
+  const sy = centerY - srcHalfH;
+  const zoom = zoomSize / (srcHalfW * 2);
 
-  if (sx < 0) sx = 0;
-  if (sy < 0) sy = 0;
-  if (sx + sw > videoW) sx = videoW - sw;
-  if (sy + sh > videoH) sy = videoH - sh;
+  const cx0 = Math.max(sx, 0);
+  const cy0 = Math.max(sy, 0);
+  const cx1 = Math.min(sx + srcHalfW * 2, videoW);
+  const cy1 = Math.min(sy + srcHalfH * 2, videoH);
 
   ctx.clearRect(0, 0, zoomSize, zoomSize);
   try {
-    ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, zoomSize, zoomSize);
-    ctx.strokeStyle = "rgba(255,255,255,0.8)";
-    ctx.lineWidth = 1;
+    if (cx1 > cx0 && cy1 > cy0) {
+      ctx.drawImage(
+        vid,
+        cx0,
+        cy0,
+        cx1 - cx0,
+        cy1 - cy0,
+        (cx0 - sx) * zoom,
+        (cy0 - sy) * zoom,
+        (cx1 - cx0) * zoom,
+        (cy1 - cy0) * zoom
+      );
+    }
+    // Dark line under a light one, so the crosshair stays visible on image and white background.
     ctx.beginPath();
     ctx.moveTo(zoomSize / 2, 0);
     ctx.lineTo(zoomSize / 2, zoomSize);
     ctx.moveTo(0, zoomSize / 2);
     ctx.lineTo(zoomSize, zoomSize / 2);
+    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.lineWidth = 1;
     ctx.stroke();
   } catch (e) {}
 };
@@ -279,6 +331,7 @@ const hideZoom = () => {
 };
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKeydown);
   hideZoom();
 });
 </script>

@@ -1,7 +1,6 @@
 import os
 import json
 import logging
-from django.views import View
 from django.http import JsonResponse
 from django.conf import settings
 
@@ -22,8 +21,6 @@ _kpi_data_cache = {}
 
 
 class PluginRunResultKpiChunk(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """
     Serves KPI data in paginated chunks.
 

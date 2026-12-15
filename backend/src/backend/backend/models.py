@@ -1,14 +1,15 @@
 import logging
 import os
+import shutil
 import uuid
-from random import random
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from backend.utils import media_path_to_file
+from backend.utils import media_dir_to_file, media_path_to_file
+from backend.utils.upload import VIDEO_EXTENSIONS
 from backend.utils.color import rgb_to_hex, random_rgb
 from data import DataManager
 from .managers import SportVidUserManager
@@ -187,7 +188,7 @@ class Video(models.Model):
                 timeline.clone(
                     video=new_video_db, include_annotations=include_annotations
                 )
-        return new_video_db  # FIXME
+        return new_video_db
 
 
 class TrackingData(models.Model):
@@ -226,17 +227,29 @@ class TrackingData(models.Model):
 
 @receiver_with_multiple_senders(signal=post_delete, senders=[Video,TrackingData])
 def delete_file(sender, instance, **kwargs):
-    logger.info(f"Deleting file(s) of user {instance.owner.username}")
-    path = media_path_to_file(instance.id.hex, instance.ext)
-    if os.path.exists(path): 
-        os.remove(path)
-        logger.info(f'Removed file with id: {instance.id.hex}')
+    """Remove the files of a deleted video or tracking data upload, for every delete path (cascades, admin, shell),
+    including a video's archive and HLS folder."""
+    id_hex = instance.id.hex
+    logger.info("Deleting file(s) of %s %s", sender.__name__, id_hex)
+    extensions = {instance.ext}
+    if sender == Video:
+        # the upload (original extension) and what the conversion made of it
+        extensions |= {*VIDEO_EXTENSIONS, ".tar.gz", ".tar.gz.partial"}
+    for ext in extensions:
+        if not ext:
+            continue  # an empty extension would address the HLS folder, not a file
+        path = media_path_to_file(id_hex, ext)
+        if os.path.isfile(path):
+            os.remove(path)
+            logger.info("Removed file %s", path)
+    if sender == Video:
+        shutil.rmtree(os.path.join(media_dir_to_file(id_hex), id_hex), ignore_errors=True)
     if sender == TrackingData:
         if instance.meta_file:
             meta_path = media_path_to_file(instance.meta_file.hex, instance.meta_ext)
-            if os.path.exists(meta_path): 
+            if os.path.isfile(meta_path):
                 os.remove(meta_path)
-                logger.info(f'Removed file with id: {instance.meta_file.hex}')
+                logger.info("Removed file %s", meta_path)
 
 
 class Plugin(models.Model):
@@ -284,16 +297,21 @@ class PluginRun(models.Model):
     # reports enough to extrapolate, and reset to null on QUEUED / DONE / ERROR.
     eta_seconds = models.FloatField(blank=True, null=True)
     in_scheduler = models.BooleanField(default=False)
+    # how often the run was started again after a worker restart interrupted it (backend/plugin_runs.py)
+    restart_count = models.PositiveSmallIntegerField(default=0)
     # ML provenance: the validated parameters the run was started
     # with (incl. checkpoint and thresholds) and the Ray plugins with their versions that
     # produced the results. Empty for runs from before migration 0065.
     parameters = models.JSONField(blank=True, null=True)
     provenance = models.JSONField(blank=True, null=True)
+    # The parameters as submitted, before validation; a re-queued run is validated from these. Null for runs with
+    # uploaded files (they can't be started again) and runs from before migration 0072.
+    request_parameters = models.JSONField(blank=True, null=True)
     # why the run ended in ERROR: {"type": "<snake_case>", "message": ..., "details": {...}}
     # (backend.utils.task.TaskFailure); {"type": "internal_error"} for unexpected errors
     failure_reason = models.JSONField(blank=True, null=True)
-    # TODO: Consider adding db_index=True to task_id if we ever query by it, and
-    # optionally add a validator for Celery task ID format.
+    # What a successful run actually did, when that is more than its type says (docs/components/backend/plugin-runs.md, Run outcome).
+    outcome = models.JSONField(blank=True, null=True)
     task_id = models.CharField(max_length=256, blank=True, null=True) # associate PluginRun DB entry with Celery run_plugin task.
     
     STATUS_UNKNOWN = "U"
@@ -316,6 +334,18 @@ class PluginRun(models.Model):
         default=STATUS_UNKNOWN,
     )
 
+    def save(self, *args, **kwargs):
+        """A run that is already stored is only ever updated: a task still holding a run the user has deleted
+        meanwhile (e.g. its plugin_run.progress = 1.0; plugin_run.save()) would otherwise insert it again, and it
+        came back in the status list as an ERROR. Now that save raises DatabaseError, which run_plugin reports
+        as plugin_run.deleted_while_running. The update runs in its own savepoint, so that error does not break a
+        surrounding transaction and the caller can still query the database."""
+        if not self._state.adding and not kwargs.get("force_insert"):
+            kwargs["force_update"] = True
+            with transaction.atomic(using=kwargs.get("using")):
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
     def to_dict(self, include_refs_hashes=True, include_refs=False, **kwargs):
         result = {
             "id": self.id.hex,
@@ -326,8 +356,12 @@ class PluginRun(models.Model):
             "eta_seconds": self.eta_seconds,
             "status": self.STATUS[self.status],
             "parameters": self.parameters,
+            # what the run was submitted with; plugin/run/restart reuses it, a run form can be prefilled from it
+            "request_parameters": self.request_parameters,
             "provenance": self.provenance,
             "failure_reason": self.failure_reason,
+            "outcome": self.outcome,
+            "restart_count": self.restart_count,
         }
         if include_refs_hashes:
             result["video_id"] = self.video.id.hex
@@ -850,9 +884,7 @@ class CalibrationAssets(models.Model):
     # RMS error (metres on the pitch) of the point correspondences under the homography; these
     # are the points it was fitted on, so it is a lower bound (always 0 with exactly 4 points)
     reprojection_error = models.FloatField(blank=True, null=True)
-    # Which of this asset's Calibrations the four fields above mirror, i.e. the one everything
-    # downstream (the overlay, KPI computation, position data) works with. Every run over the
-    # asset adds one and becomes the active one; the user can switch back (views/calibration_assets.py: CalibrationActivate).
+    # The Calibration the four fields above mirror, i.e. the active one that everything downstream uses.
     active_calibration = models.ForeignKey(
         "Calibration",
         blank=True,
@@ -890,19 +922,15 @@ class CalibrationAssets(models.Model):
 
 
 class Calibration(models.Model):
-    """One calibration of a CalibrationAssets, as computed by one plugin run.
-
-    The asset holds the clicked points; each run over it (DLT+RANSAC with or without a lens profile, or with a
-    lens solved from the video) fits its own homography from them. Keeping them all is what lets the user
-    compare the variants and pick one, instead of only ever seeing the last run's result.
-    """
+    """One calibration of a CalibrationAssets, as computed by one plugin run; all are kept so the user can compare
+    and pick (docs/components/backend/calibration.md, Calibrations)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     calibration_asset = models.ForeignKey(
         CalibrationAssets, on_delete=models.CASCADE, related_name="calibrations"
     )
-    # the run that computed it; kept as a plain name in `plugin` so a deleted run doesn't take that with it
+    # the run that computed it; deleting the run deletes its calibration with it
     plugin_run = models.ForeignKey(
-        PluginRun, blank=True, null=True, on_delete=models.SET_NULL, related_name="calibrations"
+        PluginRun, blank=True, null=True, on_delete=models.CASCADE, related_name="calibrations"
     )
     plugin = models.CharField(max_length=256, blank=True, default="")
     date = models.DateTimeField(auto_now_add=True)
@@ -910,17 +938,14 @@ class Calibration(models.Model):
     lens_intrinsics = models.JSONField(blank=True, null=True)
     camera_pose = models.JSONField(blank=True, null=True)
     reprojection_error = models.FloatField(blank=True, null=True)
-    # Set when the homography was fitted on the raw (not undistorted) clicks because no lens could be used: why,
-    # as {"type", "message", "details"} (the shape of PluginRun.failure_reason, so the frontend translates both
-    # alike). Shown to the user as a hint that the calibration is probably less precise. Null with a lens.
+    # Why the homography was fitted on the raw clicks (no usable lens), shaped like PluginRun.failure_reason.
+    # Shown to the user as a precision hint. Null with a lens.
     lens_notice = models.JSONField(blank=True, null=True)
 
     class Meta: ordering = ["-date"]
 
     def to_dict(self, **kwargs):
-        # The homography and the full lens snapshot are left out: of all the calibrations of an asset only the
-        # active one is applied, and it is mirrored onto the asset itself. This is what the picker needs to
-        # tell them apart.
+        # Without homography and lens snapshot: only the active calibration is applied (and mirrored onto the asset).
         lens = self.lens_intrinsics or {}
         return {
             "id": self.id.hex,
@@ -934,6 +959,24 @@ class Calibration(models.Model):
             "lens_profile_name": lens.get("lens_profile_name"),
             "lens_notice": self.lens_notice,
             "camera_pose": self.camera_pose,
+            # what the lens solver reported (calibration_lens_solve only, else null), for the run details
+            "solver": self.solver_summary(lens.get("solver")),
+        }
+
+    @staticmethod
+    def solver_summary(solver):
+        """The lens solver's stats a user can judge the solved lens by (utils/lens.py angular_snapshot)."""
+        if not solver:
+            return None
+        return {
+            # names of the pitch markings the lens was fitted to / left out as outliers
+            "markings": list(solver.get("markings") or []),
+            "dropped_markings": list(solver.get("dropped_markings") or []),
+            "line_rms_px": solver.get("line_rms_px"),
+            "arc_rms_px": solver.get("arc_rms_px"),
+            "pose_rmse_px": solver.get("pose_rmse_px"),
+            "horizontal_fov_deg": solver.get("horizontal_fov_deg"),
+            "valid_fraction": solver.get("valid_fraction"),
         }
 
 
@@ -948,11 +991,8 @@ class PointCorrespondence(models.Model):
     active = models.BooleanField(default=False)
     comp_area_coords_rel = models.JSONField(default=list)
     video_coords_rel = models.JSONField(default=list)
-    # The video time (ms) this object was clicked at. An asset may be annotated on several frames --
-    # one row per (object, annotated frame), plus one row with no clicks for an object that was never
-    # placed. Null for assets annotated before frames were recorded, and for those unplaced rows.
-    # All frames' clicks are pooled into one homography fit (tasks/calibration_static_dlt.py), which
-    # only holds for a camera that does not move between the annotated frames.
+    # The video time (ms) this object was clicked at; one row per (object, annotated frame). Null for unplaced rows
+    # and older assets. See docs/components/backend/calibration.md (Annotated frames).
     time = models.FloatField(blank=True, null=True)
 
     def to_dict(self):

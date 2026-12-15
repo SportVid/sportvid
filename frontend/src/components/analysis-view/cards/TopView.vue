@@ -242,6 +242,24 @@
                 </tab-window-icon>
               </v-list-item-title>
             </v-list-item>
+            <!-- the applied pitch filter's play area limits view and KPIs (stores/top_view.js limitToPlayArea) -->
+            <v-list-item
+              class="menu-item"
+              :disabled="!topViewStore.activePlayArea"
+              @click="topViewStore.limitToPlayArea = !topViewStore.limitToPlayArea"
+            >
+              <v-list-item-title class="d-flex justify-space-between">
+                {{ $t("position_data.display_settings.limit_to_play_area") }}
+                <tab-window-icon
+                  :class="{
+                    'text-disabled': !topViewStore.limitedPlayArea,
+                    'text-red': !!topViewStore.limitedPlayArea,
+                  }"
+                >
+                  mdi-check
+                </tab-window-icon>
+              </v-list-item-title>
+            </v-list-item>
 
             <v-divider />
 
@@ -326,10 +344,20 @@
                   v-for="(areaData, areaSize) in topViewStore.currentSport.areas"
                   :key="areaSize"
                   class="menu-item"
-                  @click="topViewStore.onSportChange(topViewStore.currentSport.title, areaSize)"
+                  @click="topViewStore.selectAreaSize(areaSize)"
                 >
                   <v-list-item-title class="my-0">
                     {{ areaData.title }}
+                  </v-list-item-title>
+                </v-list-item>
+                <!-- the play area of the applied pitch filter, on the smallest preset that holds it -->
+                <v-list-item
+                  v-if="topViewStore.activePlayArea"
+                  class="menu-item"
+                  @click="topViewStore.selectPlayArea()"
+                >
+                  <v-list-item-title class="my-0">
+                    {{ $t("position_data.display_settings.play_area") }}
                   </v-list-item-title>
                 </v-list-item>
               </v-list>
@@ -599,6 +627,7 @@ import { getTimecode } from "@/plugins/time";
 import { toRgb } from "@/plugins/helpers";
 import { Delaunay } from "d3-delaunay";
 import { getSportZonePolygons, getSportFieldLines, BASKETBALL_ZONES } from "@/plugins/sport_zones";
+import { convexHull, clipPolygonByConvex, drawPlayAreaMask } from "@/plugins/play_area";
 import PositionDataMenu from "@/components/position-data/PositionDataMenu.vue";
 import ModalPositionDataSelect from "@/components/position-data/ModalPositionDataSelect.vue";
 import ModalPositionDataUpload from "@/components/position-data/ModalPositionDataUpload.vue";
@@ -621,12 +650,7 @@ const canWrite = computed(() => {
   return ownerUsername === userStore.username;
 });
 
-// Rendered here (rather than injected by DashboardCell, as it used to be)
-// so this component owns its whole content stack above the pitch image —
-// same as the tab-window widgets (KPI/Heatmap) already do — which is what
-// makes lining the pitch up with theirs a matter of matching this
-// component's own spacing instead of chasing a header height that lived in
-// a different file.
+// Rendered here so this card owns its whole content stack above the pitch, like the tab-window widgets.
 const matchupTeams = computed(() => {
   const meta = topViewStore.metaDataTopView;
   if (!meta?.team_ids) return [];
@@ -710,14 +734,7 @@ watch(
 
 const topViewElement = ref(null);
 
-// Picture-in-picture (see usePictureInPicture): isPip/pipPanelStyle drive the
-// floating panel, topViewSize is what the canvas draw routine and all its
-// coordinate math read for pixel positioning -- it mirrors the shared
-// topViewStore.topViewSize (also read outside this card, e.g. by the
-// calibration-asset views) normally, but while in PiP falls back to the
-// panel-local pip.contentSize instead, so resizing the floating panel never
-// leaks into that shared value. See updateTopViewSize below for the other
-// half of that: it only writes to the store while docked.
+// PiP: topViewSize follows the floating panel, else the shared store (docs/components/frontend/analysis-view.md, Picture-in-picture).
 const pip = usePictureInPicture({ onResize: () => updateTopViewSize() });
 const isPip = pip.isPip;
 const lastCardTopViewHeight = pip.lastCardContentHeight;
@@ -728,11 +745,7 @@ const closePip = pip.close;
 
 const topViewSize = computed(() => (isPip.value ? pip.contentSize.value : topViewStore.topViewSize));
 
-// The canvas isn't uniformly clickable -- onCanvasMouseMove hit-tests actual
-// markers and only switches the cursor to a hand right over one (see
-// canvasHoverHit below) -- so unlike a plain `.pip-no-drag` class (which
-// would block dragging over the whole canvas, including empty pitch space),
-// panel-dragging here needs to defer to that same per-pixel hit-test.
+// Panel dragging defers to the canvas's per-pixel marker hit-test instead of a blanket .pip-no-drag.
 const canvasHoverHit = ref(false);
 const onPipDragStart = (event) => {
   if (canvasHoverHit.value) return;
@@ -797,12 +810,7 @@ const resizeObserver = new ResizeObserver(() => {
 onMounted(() => {
   window.addEventListener("resize", updateTopViewSize);
 });
-// The <img> only exists once position data has loaded (it's behind a v-else
-// on topViewStore.sortedFrameKeys.length, see template) — on a reload that
-// can resolve well after this component's own onMounted already ran, so
-// attaching the observer there (guarded on topViewElement.value) could silently
-// no-op and never actually attach. Watching the ref instead reacts whenever
-// the element actually (dis)appears, whether that's at mount or later.
+// Watch the ref: the <img> appears only once position data has loaded, possibly after onMounted.
 watch(
   topViewElement,
   (el, oldEl) => {
@@ -1146,12 +1154,30 @@ function drawCanvas(offscreenCanvas = null, offscreenScale = 1) {
     };
   };
 
+  // The pitch filter's play area (stores/top_view.js limitedPlayArea): everything outside it is
+  // dimmed, and space control / effective playing space are cut to it.
+  const playArea = topViewStore.limitedPlayArea;
+  const playAreaPx = playArea
+    ? convexHull(
+        playArea.map((p) => {
+          const { px, py } = toPixel(p.x, p.y);
+          return { x: px, y: py };
+        })
+      )
+    : null;
+  const clipToPlayArea = (points) =>
+    playAreaPx ? clipPolygonByConvex(points, playAreaPx) : points;
+  drawPlayAreaMask(ctx, playAreaPx, w, h);
+
   // Draw voronoi cells
   if (topViewStore.showSpaceControl) {
     const cells = voronoiForCurrentFrame.value;
     for (const cell of cells) {
-      const poly = cell.polygon;
-      if (!poly || poly.length < 3) continue;
+      const poly = clipToPlayArea(cell.polygon?.map(([x, y]) => ({ x, y })) ?? []).map((p) => [
+        p.x,
+        p.y,
+      ]);
+      if (poly.length < 3) continue;
       ctx.beginPath();
       ctx.moveTo(poly[0][0], poly[0][1]);
       for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
@@ -1169,11 +1195,13 @@ function drawCanvas(offscreenCanvas = null, offscreenScale = 1) {
   // Draw convex hulls
   if (topViewStore.showEffectivePlayingSpace) {
     const hulls = convexHullForCurrentFrame.value;
-    for (const [team, hull] of Object.entries(hulls)) {
-      if (!hull || hull.length < 2) continue;
+    for (const [team, teamHull] of Object.entries(hulls)) {
+      if (!teamHull || teamHull.length < 2) continue;
+      const hull = clipToPlayArea(teamHull.map((p) => ({ x: p.left, y: p.top })));
+      if (hull.length < 2) continue;
       ctx.beginPath();
-      ctx.moveTo(hull[0].left, hull[0].top);
-      for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i].left, hull[i].top);
+      ctx.moveTo(hull[0].x, hull[0].y);
+      for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i].x, hull[i].y);
       ctx.closePath();
       const color = visualizationStore.getTeamColor(Number(team));
       ctx.globalAlpha = 0.4;
@@ -1397,7 +1425,7 @@ function onCanvasMouseMove(event) {
 // Redraw when frame or relevant state changes
 watch(
   [
-    () => topViewStore.currentFrameKey,
+    () => topViewStore.currentFramePlayers,
     () => topViewStore.showPlayerId,
     () => topViewStore.showSpaceControl,
     () => topViewStore.showEffectivePlayingSpace,
@@ -1405,6 +1433,7 @@ watch(
     () => topViewSize.value.width,
     () => topViewSize.value.height,
     () => topViewStore.currentAreaSize,
+    () => topViewStore.limitedPlayArea,
     () => topViewStore.gridLongitudinal,
     () => topViewStore.gridTransverse,
     () => topViewStore.mirrorXY,
@@ -1474,6 +1503,8 @@ const startTimer = () => {
       return;
     }
     const elapsed = timestamp - lastTimestamp;
+    // unrounded time for the blended positions between the frame steps below
+    topViewStore.renderTimeMs = progress.value + Math.min(elapsed, frameInterval);
     if (elapsed >= frameInterval) {
       lastTimestamp = timestamp;
       const next = progress.value + frameInterval;
@@ -1498,7 +1529,34 @@ const stopTimer = () => {
     topViewTimer = null;
     lastTimestamp = null;
   }
+  topViewStore.renderTimeMs = null;
 };
+
+// While the synced video plays, read its unrounded time every animation frame, so the pitch view moves at the
+// display's rate between the data frames (playerStore.currentTime is rounded to video frames).
+let videoRenderLoop = null;
+const stopVideoRenderLoop = () => {
+  if (videoRenderLoop) {
+    cancelAnimationFrame(videoRenderLoop);
+    videoRenderLoop = null;
+  }
+  if (!topViewTimer) topViewStore.renderTimeMs = null;
+};
+const startVideoRenderLoop = () => {
+  stopVideoRenderLoop();
+  const tick = () => {
+    const video = playerStore.videoElement;
+    if (video) topViewStore.renderTimeMs = video.currentTime * 1000;
+    videoRenderLoop = requestAnimationFrame(tick);
+  };
+  videoRenderLoop = requestAnimationFrame(tick);
+};
+watch(
+  [() => playerStore.playing, () => playerStore.isSynced],
+  ([playing, synced]) => (playing && synced ? startVideoRenderLoop() : stopVideoRenderLoop()),
+  { immediate: true }
+);
+onBeforeUnmount(stopVideoRenderLoop);
 
 const hovering = ref(false);
 const isTopViewFullscreen = ref(false);

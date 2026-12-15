@@ -259,7 +259,7 @@ watch(
       // Not derived from team_id: team_id is a mutable field a previous edit may already
       // have reassigned across the ball/player boundary, while the entry's physical file
       // never changes -- see BBOX_SOURCE_RUN_IDX in top_view.js.
-      bboxData.value.bytetrackRunId = bbox[BBOX_SOURCE_RUN_IDX] ?? bboxesStore.bboxPluginRunId;
+      bboxData.value.objectTrackerRunId = bbox[BBOX_SOURCE_RUN_IDX] ?? bboxesStore.bboxPluginRunId;
       bboxData.value.bboxId = bboxEntry.bboxId;
       bboxData.value.playerId = bbox[0];
       bboxData.value.teamId = bbox[1];

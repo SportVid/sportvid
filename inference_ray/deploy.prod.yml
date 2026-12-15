@@ -22,17 +22,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 2.0
 
@@ -46,17 +45,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
-          max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
+          max_replicas: 1 # not in the current pipeline; object_tracker takes the GPUs, so a replica only starts when a tracker slot is free
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 2.0
           num_gpus: 0.2
@@ -71,53 +69,23 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 1 # one tracking run per replica: replicas, not threads in one replica, share the GPUs
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
-          max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
+          max_replicas: 12 # 12 x 0.25 GPU = all 3 GPUs (4 per GPU): tracking gets the whole server (match ANALYSER_NUM_TRACKER_WORKER)
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
-          num_cpus: 2.0
-          num_gpus: 0.2
+          num_cpus: 1.0 # also OMP_NUM_THREADS; PyAV decoding has its own threads
+          num_gpus: 0.25 # Ray places at most 4 replicas on one GPU
         runtime_env:
           env_vars:
             PYTHONPATH: "/app:/app/inference_ray/third_party/ByteTrack"
 
-  # ---------- CRITICAL (GPU required)
-  - name: bytetrack
-    route_prefix: /bytetrack
-    import_path: inference_ray.main:app_builder
-    args:
-      model: bytetrack
-      data_path: /data
-      params: {}
-    deployments:
-      - name: Deployment
-        num_replicas: auto
-        autoscaling_config:
-          initial_replicas: 0
-          min_replicas: 0
-          max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
-          target_ongoing_requests: 1
-          metrics_interval_s: 5
-          look_back_period_s: 15
-          upscale_delay_s: 5
-          downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
-        ray_actor_options:
-          num_cpus: 2.0
-          num_gpus: 0.2
-        runtime_env:
-          env_vars:
-            PYTHONPATH: "/app:/app/inference_ray/third_party/ByteTrack"
-  
   # ---------- LOW (CPU only)
   - name: calibration_static_dlt
     route_prefix: /calibration_static_dlt
@@ -129,17 +97,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -154,45 +121,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
-        ray_actor_options:
-          num_cpus: 1.0
-          num_gpus: 0.0
-        runtime_env:
-          uv:
-            - pandas
-
-  - name: floodlight_convert
-    route_prefix: /floodlight_convert
-    import_path: inference_ray.main:app_builder
-    args:
-      model: floodlight_convert
-      data_path: /data
-      params: {}
-    deployments:
-      - name: Deployment
-        num_replicas: auto
-        autoscaling_config:
-          initial_replicas: 0
-          min_replicas: 0
-          max_replicas: 2
-          max_ongoing_requests: 2
-          target_ongoing_requests: 1
-          metrics_interval_s: 5
-          look_back_period_s: 15
-          upscale_delay_s: 5
-          downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -210,17 +148,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -239,8 +176,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -258,8 +195,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -277,8 +214,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1

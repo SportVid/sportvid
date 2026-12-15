@@ -1,5 +1,8 @@
-"""calibration_lens_solve falls back to a plain DLT+RANSAC fit (pinhole, no lens correction) when it can't solve a
-lens, and records why on the calibration (Calibration.lens_notice) so the user is told it is probably less precise."""
+"""calibration_lens_solve falls back to a plain DLT+RANSAC fit (pinhole, no lens correction) only where the lens solver
+does not apply to the video (another sport, a moving camera, ...), and records why on the calibration
+(Calibration.lens_notice). Where the solver applies but finds no usable lens -- too few keypoints, a lens the clicks
+can't pin down -- the run fails and asks for more or better-spread keypoints: on such clicks a plain DLT is far off
+too (~5 m median ground error on the DSHS recordings), so a silent fallback would hand out a wrong calibration."""
 import json
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -8,18 +11,13 @@ import numpy as np
 import pytest
 
 from backend.models import Calibration, CalibrationAssets, LensProfile, PluginRun, PointCorrespondence, Video
-from backend.plugin_manager import run_plugin
 from backend.utils.task import TaskFailure
+from tests.factories import make_run, make_user, make_video, run_plugin_now
 
 
 @pytest.fixture
 def video(db):
-    from backend.models import SportVidUser
-
-    owner = SportVidUser.objects.create_user("owner", "o@example.org", "Correct-Horse-Battery-42")
-    return Video.objects.create(
-        owner=owner, name="v", ext=".mp4", width=1920, height=1080, camera_motion=Video.CAMERA_MOTION_STATIC
-    )
+    return make_video(make_user("owner"), camera_motion=Video.CAMERA_MOTION_STATIC)
 
 
 @pytest.fixture(autouse=True)
@@ -66,36 +64,25 @@ def _fake_dlt(monkeypatch, task_cls):
     return calls
 
 
-def _run(video, plugin, parameters):
-    run = PluginRun.objects.create(video=video, type=plugin, status=PluginRun.STATUS_QUEUED)
-    run_plugin({
-        "plugin": plugin, "parameters": parameters, "video": str(video.id), "user": str(video.owner.id),
-        "plugin_run": str(run.id), "dry_run": False,
-    })
-    run.refresh_from_db()
-    return run
-
-
 @pytest.mark.parametrize(
     "motion, notice",
     [
-        (Video.CAMERA_MOTION_STATIC, "not_enough_keypoints"),
-        (Video.CAMERA_MOTION_PAN, "camera_not_static"),
+        pytest.param(Video.CAMERA_MOTION_PAN, "camera_not_static", id="panning"),
         # not classified (yet): the solver isn't guessed at either
-        (Video.CAMERA_MOTION_UNKNOWN, "camera_motion_unknown"),
-        (None, "camera_motion_unknown"),
+        pytest.param(Video.CAMERA_MOTION_UNKNOWN, "camera_motion_unknown", id="unknown_motion"),
+        pytest.param(None, "camera_motion_unknown", id="unclassified"),
     ],
 )
-def test_unsolvable_lens_falls_back_to_a_pinhole_fit_with_a_notice(video, monkeypatch, motion, notice):
-    """No lens profile and no lens the solver can find: the run still succeeds, fitted on the raw clicks, and the
-    calibration says why no lens was used."""
+def test_where_the_solver_does_not_apply_it_falls_back_to_a_pinhole_fit_with_a_notice(video, monkeypatch, motion, notice):
+    """No lens profile and a video the solver can't run on: the run still succeeds, fitted on the raw clicks, and
+    the calibration says why no lens was used."""
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
     video.camera_motion = motion
     video.save()
     calls = _fake_dlt(monkeypatch, CalibrationLensSolve)
     asset = _asset(video)
-    run = _run(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
+    run = run_plugin_now(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
 
     assert run.status == PluginRun.STATUS_DONE
     assert run.failure_reason is None
@@ -108,6 +95,24 @@ def test_unsolvable_lens_falls_back_to_a_pinhole_fit_with_a_notice(video, monkey
     assert calibration.lens_notice["type"] == notice
     assert calibration.to_dict()["lens_notice"] == calibration.lens_notice
     assert calibration.to_dict()["lens_model"] is None
+
+
+def test_too_few_keypoints_fail_the_run_and_ask_for_more(video, monkeypatch):
+    """A static soccer camera with fewer than 6 keypoints: no silent pinhole fit, the run fails and says what to do."""
+    from backend.tasks.calibration_lens_solve import CalibrationLensSolve
+
+    video.camera_motion = Video.CAMERA_MOTION_STATIC
+    video.save()
+    calls = _fake_dlt(monkeypatch, CalibrationLensSolve)
+    asset = _asset(video)
+    run = run_plugin_now(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
+
+    assert run.status == PluginRun.STATUS_ERROR
+    assert run.failure_reason["type"] == "not_enough_keypoints"
+    assert run.failure_reason["details"]["required"] == 6
+    assert "spread over the visible pitch" in run.failure_reason["message"]
+    assert calls == []
+    assert not Calibration.objects.filter(calibration_asset=asset).exists()
 
 
 def test_lens_profile_comes_first(video, lens_profile, monkeypatch):
@@ -123,7 +128,7 @@ def test_lens_profile_comes_first(video, lens_profile, monkeypatch):
     monkeypatch.setattr(CalibrationLensSolve, "solve_lens", solve_lens)
     calls = _fake_dlt(monkeypatch, CalibrationLensSolve)
     asset = _asset(video)
-    run = _run(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
+    run = run_plugin_now(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
 
     assert run.status == PluginRun.STATUS_DONE
     calibration = Calibration.objects.get(calibration_asset=asset)
@@ -146,7 +151,7 @@ def test_lens_profile_that_leaves_too_few_points_fails(video, lens_profile, monk
     )
     _fake_dlt(monkeypatch, CalibrationLensSolve)
     asset = _asset(video)
-    run = _run(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
+    run = run_plugin_now(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
 
     assert run.status == PluginRun.STATUS_ERROR
     assert run.failure_reason["type"] == "not_enough_points_after_undistortion"
@@ -154,15 +159,17 @@ def test_lens_profile_that_leaves_too_few_points_fails(video, lens_profile, monk
 
 
 def test_plain_dlt_has_no_notice(video, monkeypatch):
+    """The notice belongs to the lens solver's fallback; the plain DLT never tries to solve a lens."""
     from backend.tasks.calibration_static_dlt import CalibrationStaticDlt
 
     _fake_dlt(monkeypatch, CalibrationStaticDlt)
     asset = _asset(video)
-    assert _run(video, "calibration_static_dlt", {"calibration_id": asset.id.hex}).status == PluginRun.STATUS_DONE
+    assert run_plugin_now(video, "calibration_static_dlt", {"calibration_id": asset.id.hex}).status == PluginRun.STATUS_DONE
     assert Calibration.objects.get(calibration_asset=asset).lens_notice is None
 
 
 def _solver_with_result(monkeypatch, solver_result):
+    """A lens solve task whose Ray call answers ``solver_result`` (no video upload, no analyser)."""
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
     task = CalibrationLensSolve()
@@ -178,48 +185,44 @@ def _solver_with_result(monkeypatch, solver_result):
 KEYPOINTS = [{"name": f"keypoint_{i}", "video": [0.1 * i, 0.5], "pitch": [10.0 * i, 34.0]} for i in range(6)]
 
 
-def test_solver_failure_is_the_notice(video, monkeypatch):
-    """The Ray plugin reports a lens it couldn't fit as a result carrying "failure"; its reason is kept."""
-    task = _solver_with_result(monkeypatch, {
-        "failure": {"type": "lens_solver_failed", "message": "no pitch markings found around the clicked keypoints"}
-    })
+def test_solver_failure_fails_the_run_with_its_reason_and_advice(video, monkeypatch):
+    """The Ray plugin reports a lens it couldn't fit as a result carrying "failure": the run fails, keeping the
+    solver's reason and asking for more or better-spread keypoints."""
+    reason = "no physical camera pose from the clicks under the round-1 lens"
+    task = _solver_with_result(monkeypatch, {"failure": {"type": "lens_solver_failed", "message": reason}})
     with pytest.raises(TaskFailure) as failure:
-        task.solve_lens(None, video, KEYPOINTS, 105.0, 68.0, "soccer", None)
+        task.lens_intrinsics(None, video, KEYPOINTS, 105.0, 68.0, "soccer", None)
     assert failure.value.type == "lens_solver_failed"
-    assert failure.value.details == {"reason": "no pitch markings found around the clicked keypoints"}
-
-    assert task.lens_intrinsics(None, video, KEYPOINTS, 105.0, 68.0, "soccer", None) is None
-    assert task.lens_notice["details"]["reason"] == "no pitch markings found around the clicked keypoints"
+    assert failure.value.details == {"reason": reason, "required": 6}
+    assert reason in failure.value.message and "spread over the visible pitch" in failure.value.message
 
 
-def test_failed_analyser_call_resumes_the_run(video):
-    """A crashed or timed-out solver call marked the run ERROR with its reason; the fallback carries the run on,
-    so it goes back to RUNNING and the reason moves to the calibration's notice."""
+def test_failed_analyser_call_keeps_its_own_reason(video):
+    """A timed-out solver call marked the run with its reason; more keypoints wouldn't fix that, so the run fails
+    with it rather than with the advice."""
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
     timeout = {"type": "analyser_timeout", "message": "...", "details": {"timeout_seconds": 5}}
-    run = PluginRun.objects.create(
-        video=video, type="calibration_lens_solve", status=PluginRun.STATUS_ERROR, failure_reason=timeout
-    )
-    notice = CalibrationLensSolve().lens_unusable(TaskFailure("lens_solver_failed", "..."), video, run)
-    assert notice == timeout
-    run.refresh_from_db()
-    assert run.status == PluginRun.STATUS_RUNNING
-    assert run.failure_reason is None
+    run = make_run(video, type="calibration_lens_solve", status=PluginRun.STATUS_ERROR, failure_reason=timeout)
+    with pytest.raises(TaskFailure) as failure:
+        CalibrationLensSolve().lens_unusable(TaskFailure("lens_solver_failed", "..."), video, run)
+    assert failure.value.to_dict() == timeout
 
 
 def test_deleted_run_does_not_fall_back(video):
+    """A run the user deleted is cancelled, not fitted without a lens."""
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
-    run = PluginRun.objects.create(video=video, type="calibration_lens_solve", status=PluginRun.STATUS_RUNNING)
+    run = make_run(video, type="calibration_lens_solve", status=PluginRun.STATUS_RUNNING)
     PluginRun.objects.filter(id=run.id).delete()
-    with pytest.raises(TaskFailure):
-        CalibrationLensSolve().lens_unusable(TaskFailure("lens_solver_failed", "..."), video, run)
+    with pytest.raises(TaskFailure) as failure:
+        CalibrationLensSolve().lens_unusable(TaskFailure("camera_not_static", "..."), video, run)
+    assert failure.value.type == "camera_not_static"
 
 
-def test_solved_lens_that_leaves_too_few_points_falls_back(video, monkeypatch):
-    """A lens whose valid range excludes the clicks: the lens solver fits without it (the plain DLT, whose lens is
-    a profile the user picked, still fails then)."""
+def test_solved_lens_that_leaves_too_few_points_fails_the_run(video, monkeypatch):
+    """A lens whose valid range excludes the clicks constrains too little: the run fails and asks for better-spread
+    keypoints, like any other lens the solver can't make usable."""
     from backend.tasks import calibration_static_dlt
     from backend.tasks.calibration_lens_solve import CalibrationLensSolve
 
@@ -229,9 +232,9 @@ def test_solved_lens_that_leaves_too_few_points_falls_back(video, monkeypatch):
     )
     _fake_dlt(monkeypatch, CalibrationLensSolve)
     asset = _asset(video)
-    run = _run(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
+    run = run_plugin_now(video, "calibration_lens_solve", {"calibration_id": asset.id.hex})
 
-    assert run.status == PluginRun.STATUS_DONE
-    calibration = Calibration.objects.get(calibration_asset=asset)
-    assert calibration.lens_intrinsics is None
-    assert calibration.lens_notice["type"] == "not_enough_points_after_undistortion"
+    assert run.status == PluginRun.STATUS_ERROR
+    assert run.failure_reason["type"] == "lens_solver_failed"
+    assert "valid range" in run.failure_reason["details"]["reason"]
+    assert not Calibration.objects.filter(calibration_asset=asset).exists()

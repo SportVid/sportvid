@@ -60,6 +60,7 @@
                       )
                     "
                     :disabled="isExportDisabled(exportFormat)"
+                    :loading="exportStore.isLoading"
                   >
                     {{ $t("button.export") }}
                   </v-btn>
@@ -321,6 +322,70 @@ const exportFormats = ref([
         value: allFrameKeys[allFrameKeys.length - 1],
         items: allFrameKeys.slice(1),
         text: t("modal.plugin.kpi_end_frame_name"),
+      },
+    ],
+  },
+  {
+    name: t("modal.export.pdf_report.export_name"),
+    icon: "mdi-file-pdf-box",
+    format: "pdf_report",
+    parameters: [
+      {
+        field: "select_kpi_team",
+        name: "kpi_team",
+        value: [],
+        text: t("modal.plugin.kpi_team_name"),
+        hint: t("modal.plugin.kpi_team_hint"),
+      },
+      {
+        field: "select_kpi_frame",
+        name: "kpi_start_frame",
+        value: allFrameKeys[0],
+        items: allFrameKeys.slice(0, -1),
+        text: t("modal.plugin.kpi_start_frame_name"),
+      },
+      {
+        field: "select_kpi_frame",
+        name: "kpi_end_frame",
+        value: allFrameKeys[allFrameKeys.length - 1],
+        items: allFrameKeys.slice(1),
+        text: t("modal.plugin.kpi_end_frame_name"),
+      },
+      {
+        field: "checkbox",
+        name: "include_team_summary",
+        value: true,
+        text: t("modal.export.pdf_report.include_team_summary"),
+      },
+      {
+        field: "checkbox",
+        name: "include_top_lists",
+        value: true,
+        text: t("modal.export.pdf_report.include_top_lists"),
+      },
+      {
+        field: "checkbox",
+        name: "include_player_tables",
+        value: true,
+        text: t("modal.export.pdf_report.include_player_tables"),
+      },
+      {
+        field: "checkbox",
+        name: "include_average_positions",
+        value: true,
+        text: t("modal.export.pdf_report.include_average_positions"),
+      },
+      {
+        field: "checkbox",
+        name: "include_heatmaps",
+        value: true,
+        text: t("modal.export.pdf_report.include_heatmaps"),
+      },
+      {
+        field: "checkbox",
+        name: "include_movement",
+        value: true,
+        text: t("modal.export.pdf_report.include_movement"),
       },
     ],
   },

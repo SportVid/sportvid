@@ -4,12 +4,13 @@ import subprocess
 import shutil
 import time
 import tarfile
+import threading
 import logging
-import imageio
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
+import ffmpeg
 from celery import shared_task
-from celery.exceptions import SoftTimeLimitExceeded
 from django.conf import settings
 
 from backend.utils import media_dir_to_file, media_path_to_file, publish_video
@@ -20,7 +21,6 @@ from backend.plugin_manager import PluginManager
 from utils.video_converter import (
     convert_to_hls, hls_encoder_args, probe_media_start, resolve_hls_encoder, terminate_process_group,
 )
-from utils.helper import remove_file, remove_dir
 
 from backend.utils.eta import EtaEstimator
 
@@ -44,6 +44,54 @@ _FFMPEG_PROGRESS_LINE = re.compile(
 )
 
 
+class ConversionTimeout(RuntimeError):
+    """The conversion ran into a limit of ConversionWatchdog."""
+
+
+class ConversionWatchdog:
+    """Stops an FFmpeg that runs too long (``deadline``, time.monotonic()) or stays silent for ``stall_timeout`` s.
+
+    Celery's time limits aren't enforced by the threads pool, so this thread kills FFmpeg; the closed pipe ends
+    the read loop and the task raises ConversionTimeout with ``reason``."""
+
+    def __init__(self, kill, deadline, stall_timeout, interval=5.0):
+        self.reason = None
+        self._kill = kill
+        self._deadline = deadline
+        self._stall_timeout = stall_timeout
+        self._interval = interval
+        self._last_line = time.monotonic()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="hls-watchdog", daemon=True)
+
+    def touch(self):
+        """FFmpeg wrote a line."""
+        self._last_line = time.monotonic()
+
+    def check(self, now=None):
+        """The limit that is exceeded at `now`: "timeout", "stalled" or None."""
+        now = time.monotonic() if now is None else now
+        if now >= self._deadline:
+            return "timeout"
+        if now - self._last_line >= self._stall_timeout:
+            return "stalled"
+        return None
+
+    def _run(self):
+        while not self._stop.wait(self._interval):
+            reason = self.check()
+            if reason:
+                self.reason = reason
+                self._kill()
+                return
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+
+
 def safe_delete(paths):
     if not isinstance(paths, (list, tuple, set)):
         paths = [paths]
@@ -62,22 +110,19 @@ def safe_delete(paths):
             logger.warning(f"Failed to delete {path}: {e}")
 
 @shared_task
-# TODO: get a cronjob running that cleans up orphaned videos.
-def cleanup_upload_orphans(self):
-    """ Delete files without DB Video record. """
-    media_root = Path(settings.MEDIA_ROOT)
-    db_files = set()
-    
-    # builds set of valid DB entries
-    for video in Video.objects.filter(status__in=
-        [Video.STATUS_UPLOADING, Video.STATUS_PROCESSING, Video.STATUS_ERROR]):
-        db_files.add(str(media_path_to_file(video.file.hex, f".{video.ext}")))
-    
-    # scan filesystem
-    for file_path in media_root.rglob('*.tar.gz'):
-        if str(file_path) not in db_files:
-            safe_delete(file_path)
-            logger.info(f"Removed orphan: {file_path}")
+def cleanup_orphans():
+    """Scheduled by Celery beat (CELERY_BEAT_SCHEDULE): report, and with ORPHAN_CLEANUP_DELETE
+    remove, the files under MEDIA_ROOT and DATA_OUTPUT_PATH that belong to no row, and plugin-run
+    uploads left by crashed workers (backend/cleanup.py)."""
+    from backend.cleanup import cleanup_media_orphans, cleanup_prediction_orphans, cleanup_upload_orphans
+
+    summary = {}
+    for store, cleanup in (("media", cleanup_media_orphans), ("predictions", cleanup_prediction_orphans),
+                           ("uploads", cleanup_upload_orphans)):
+        count, size = cleanup()
+        summary[store] = {"count": count, "size": size}
+    return summary
+
 
 def _report_conversion_progress(video_id_hex, progress, eta_seconds=None):
     """Persist & push HLS conversion progress (including ETA).
@@ -188,20 +233,28 @@ def _manifest_references_segments(manifest: Path) -> tuple[Path, list[Path]]:
     return init_path, segments
 
 def _metadata(file_in: Path) -> tuple[float, float | None, Any]:
-    with imageio.get_reader(str(file_in)) as reader:
-        meta = reader.get_meta_data()
+    """fps, duration (ms) and displayed (width, height) of the first video stream, by ffprobe for any container."""
+    info = ffmpeg.probe(str(file_in), select_streams="v:0")
+    if not info.get("streams"):
+        raise RuntimeError(f"No video stream in {file_in}")
+    return _stream_metadata(info["streams"][0], info.get("format", {}))
 
-        fps = float(meta["fps"])
-        duration = meta.get("duration")
-        duration_ms = (
-            float(duration) * 1000.0
-            if duration is not None
-            else None
-        )
 
-        return fps, duration_ms, meta.get("size")
+def _stream_metadata(stream: dict, fmt: dict) -> tuple[float, float | None, Any]:
+    fps = next((float(Fraction(r)) for r in (stream.get("avg_frame_rate"), stream.get("r_frame_rate"))
+                if r and r != "0/0"), None)
+    if fps is None:
+        raise RuntimeError("Unknown frame rate")
+    duration = fmt.get("duration") or stream.get("duration")
+    size = (int(stream["width"]), int(stream["height"]))
+    rotation = next((d["rotation"] for d in stream.get("side_data_list", []) if "rotation" in d),
+                    stream.get("tags", {}).get("rotate", 0))
+    if abs(int(float(rotation))) % 180 == 90:  # FFmpeg auto-rotates on conversion
+        size = size[::-1]
+    return fps, float(duration) * 1000.0 if duration is not None else None, size
 
-@shared_task(bind=True, time_limit=7200, soft_time_limit=5400, queue="gpu")
+# No time_limit here: the threads pool ignores it. ConversionWatchdog enforces HLS_CONVERSION_TIMEOUT.
+@shared_task(bind=True, queue="gpu")
 def convert_video_to_hls(self, video_id_hex, original_ext, analyzers=None):
     ffmpeg = {}  # the FFmpeg process once it runs, for the cancel callback
 
@@ -256,7 +309,7 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
         
         conversion_args = {
             "format": "hls",
-            "threads": 0, # TODO: Check thread count for HLS conversion.
+            "threads": 0,
                 # $ ps -ef | grep ffmpeg
                 # $ top -H -p <ffmpeg_pid>
             "hls_playlist_type": "vod",
@@ -271,7 +324,7 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
             # "sc_threshold": 0, # no unpredictable keyframe insertions
             # -------- output compat
             "bf": 0, # no B-frames
-            # "pix_fmt": "yuv420p", # pixel format of the output
+            "pix_fmt": "yuv420p", # 8-bit 4:2:0: what browsers play and NVENC H.264 takes (not 10-bit HEVC/HDR)
             "loglevel": "error"
         }
         
@@ -280,7 +333,6 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
                 "hls_segment_type": "fmp4",
                 "hls_flags" : "single_file+independent_segments",
                 "hls_fmp4_init_filename": "init.mp4",
-                # "hls_flags" : "independent_segments", # TODO: Maybe switch to segmented files?
                 # "hls_segment_filename": os.path.join(asset_dir, "segment_%05d.m4s")
             })
         else:
@@ -319,19 +371,24 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
         eta_estimator = EtaEstimator() # time ETA from here
 
         # The watcher (convert_video_to_hls) kills FFmpeg the moment video/delete publishes the cancel.
-        # TODO: cancellation relies on Valkey
-        # --> add a fallback timeout to kill FFmpeg if it appears stuck.
+        # The watchdog kills it when the conversion takes too long or FFmpeg goes silent, which
+        # also ends a conversion whose cancel was lost because Valkey was down.
+        watchdog = ConversionWatchdog(
+            kill=lambda: terminate_process_group(ffmpeg_proc),
+            deadline=started + settings.HLS_CONVERSION_TIMEOUT,
+            stall_timeout=settings.HLS_STALL_TIMEOUT,
+        )
         try:
-            # drains ffmpeg's error & "-progress" output line by line
+            watchdog.start()
+            # drains ffmpeg's "-progress" output line by line; the read blocks, the watchdog unblocks it
             while True:
-                # TODO: can block indefinitely if FFmpeg stops writing but hasn’t exited
-                # --> use a non-blocking reader (e.g. a separate thread or select/queue) for stdout; stderr goes to the worker log
                 line = ffmpeg_proc.stdout.readline()
                 if not line:
                     if ffmpeg_proc.poll() is not None:
                         break
                     continue
-    
+                watchdog.touch()
+
                 line = line.rstrip()
                 is_progress_line = bool(_FFMPEG_PROGRESS_LINE.match(line)) # identifies progress lines
                 
@@ -374,6 +431,7 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
                     if not _FFMPEG_PROGRESS_LINE.match(extra_line):
                         logger.debug("[ffmpeg progress] %s", extra_line)    
         finally:
+            watchdog.stop()
             if ffmpeg_proc.stdout:
                 ffmpeg_proc.stdout.close() 
                 
@@ -384,6 +442,11 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
         if cancelled:
             _cancelled("valkey" if cancel_event.is_set() else "db_fallback", asset_dir)
             return
+        if watchdog.reason:
+            log_event(logger, "video.conversion.timeout", level=logging.ERROR, reason=watchdog.reason,
+                      elapsed_seconds=round(time.monotonic() - started),
+                      timeout_seconds=settings.HLS_CONVERSION_TIMEOUT, stall_seconds=settings.HLS_STALL_TIMEOUT)
+            raise ConversionTimeout(f"HLS conversion stopped by the watchdog: {watchdog.reason}")
         if rc != 0:
             raise RuntimeError(
                 f"FFmpeg exited with code {rc}"
@@ -404,11 +467,7 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
                 )
             media_path_for_db = segment_candidates[0]
 
-        # The playlist and the media it points at have to agree on where the
-        # timeline begins -- a mismatch produces an asset that downloads
-        # perfectly and renders nothing (see the "bf" note above). Checking it
-        # here turns that into a failed conversion the user can actually see,
-        # instead of a STATUS_DONE video that silently refuses to play.
+        # Playlist and media must agree on where the timeline begins; otherwise the asset plays nothing, so fail here.
         media_start = probe_media_start(str(media_path_for_db))
         if abs(media_start) > _MAX_MEDIA_START_SECONDS:
             raise RuntimeError(
@@ -418,10 +477,7 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
 
         _report_conversion_progress(video_id_hex, 0.97, None)
 
-        # NOTE: Creates the archive to be transfered.
-        # TODO: Eventually we can avoid wrapping everything into an .tar archive to send it around via gRPC.
-        #       See "video_asset_manager.py", and "video_asset_data.py", manifest_path & media_path.
-        #       Would requires no packing/unpacking after each send/receive, however bad solution if using segmented fmp4.
+        # The archive sent to the analyser.
         ext = ".tar.gz"
         archive_path = output_root / f"{video_id_hex}{ext}"
         temporary_archive = archive_path.with_suffix(".tar.gz.partial")
@@ -478,25 +534,6 @@ def _convert_video_to_hls(video_id_hex, original_ext, analyzers, cancel_event, f
                         plugin,
                         video_id_hex,
                     )
-
-    except SoftTimeLimitExceeded:
-        logger.warning(
-            "Soft time limit exceeded for video %s",
-            video_id_hex,
-        )
-        
-        if ffmpeg_proc is not None:
-            terminate_process_group(ffmpeg_proc)
-            
-        if video_db is not None:
-            Video.objects.filter(id=video_id_hex).update(
-                status=Video.STATUS_ERROR,
-                eta_seconds=None,
-            )
-            publish_video(video_id_hex)
-            
-        safe_delete([archive_path, asset_dir])
-        raise
 
     except Exception as e:
         if not Video.objects.filter(id=video_id_hex).exists():

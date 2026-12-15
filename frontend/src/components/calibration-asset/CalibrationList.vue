@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="text-caption text-grey mb-1">
+    <div v-if="!pickMode" class="text-caption text-grey mb-1">
       {{ $t("calibration_asset.calibration.heading") }}
     </div>
 
@@ -15,8 +15,8 @@
       @click.stop="emit('select', calibration)"
     >
       <template #prepend>
-        <v-icon size="small" :color="isActive(calibration) ? 'primary' : undefined">
-          {{ isActive(calibration) ? "mdi-radiobox-marked" : "mdi-radiobox-blank" }}
+        <v-icon size="small" :color="isMarked(calibration) ? 'primary' : undefined">
+          {{ activeIcon(calibration) }}
         </v-icon>
       </template>
       <v-list-item-title class="text-caption">
@@ -36,6 +36,11 @@
       </v-list-item-title>
       <v-list-item-subtitle class="text-caption">
         {{ detailsLabel(calibration) }}
+      </v-list-item-subtitle>
+      <!-- The recovered camera, as a quick plausibility check between the variants (all numbers: the
+           status list's run details) -->
+      <v-list-item-subtitle v-if="poseLabel(calibration)" class="text-caption">
+        {{ poseLabel(calibration) }}
       </v-list-item-subtitle>
     </v-list-item>
 
@@ -67,6 +72,16 @@ const props = defineProps({
   // "active_calibration_id")
   asset: {
     type: Object,
+    default: null,
+  },
+  // A plain choice between the calibrations (e.g. the lens dialog's re-run step): no heading, and the mark
+  // follows `selectedId` instead of the asset's active calibration.
+  pickMode: {
+    type: Boolean,
+    default: false,
+  },
+  selectedId: {
+    type: [String, Number],
     default: null,
   },
 });
@@ -112,7 +127,22 @@ const detailsLabel = (calibration) => {
   return `${date} · ${error}`;
 };
 
+// Only calibrations with a lens have a camera pose.
+const poseLabel = (calibration) => {
+  const pose = calibration.camera_pose;
+  if (!pose) return null;
+  return t("calibration_asset.calibration.pose", {
+    height: pose.height?.toFixed(1) ?? "–",
+    tilt: pose.tilt_deg?.toFixed(1) ?? "–",
+    fov: pose.horizontal_fov_deg?.toFixed(1) ?? "–",
+  });
+};
+
 const isActive = (calibration) => props.asset?.active_calibration_id === calibration.id;
+
+const isMarked = (calibration) =>
+  props.pickMode ? props.selectedId === calibration.id : isActive(calibration);
+const activeIcon = (calibration) => (isMarked(calibration) ? "mdi-radiobox-marked" : "mdi-radiobox-blank");
 </script>
 
 <style scoped>

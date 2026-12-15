@@ -4,12 +4,10 @@
   },
   "welcome": {
     "text": "Welcome to the SportVid video analysis platform for scholarly video analysis and sports science.",
-    "demo_title": "Video Demonstration",
-    "demo_text": "We are currently preparing a video that demonstrates the features of SportVid and explains how to use it to simplify the onboarding process. It is expected to be available by 2027 at the latest.",
     "login_title": "Need an account?",
     "login_text": "If you do not have an account yet, you can create an account at the top right (\"Login\" → \"Register\") or request one by writing an email to {'xyz@123.de'} with a short explanation of your intended usecase.",
     "format_title": "Video File Support",
-    "format_text": "Please note that SportVid currently only supports the analysis of <b>mp4</b> video files to avoid long processing times due to transcoding videos on our server."
+    "format_text": "SportVid accepts the common video formats (<b>mp4, mov, mkv, webm, avi, mts</b> and others). Every upload is converted on our server before it can be played and analysed; this takes a while for long videos."
   },
   "terms_of_use": {
     "title": "Terms of Use",
@@ -27,7 +25,7 @@
     "tutorial_hint_loggedin": "Interactive step-by-step tutorials are available for all major workflows.",
     "tutorial_hint_btn": "Open Tutorials",
     "tutorial_hint_loggedout": "Interactive step-by-step tutorials are available for all major workflows. Log in and click the <i class=\"mdi mdi-school\" style=\"font-size:18px; vertical-align:middle;\"></i> icon in the top right to get started.",
-    "text": "<ol><li><strong>How to Start</strong><ol><li>Register or log in to your SportVid account.</li><li>Upload a match or training video (mp4 format).</li></ol></li><li><strong>How to Get Position Data</strong><ol><li>Run the <strong>ByteTrack Plugin</strong> to automatically detect players and the ball in the video and generate bounding box tracks.</li><li>Use the <strong>DLT + RANSAC Plugin</strong> to compute a homography matrix for top-view projection by annotating landmarks on the pitch.</li><li>After calibration, positional data can be displayed on the top-view pitch.</li><li>Alternatively, you can manually upload position data if it is already available in a supported format.</li></ol></li><li><strong>Metric Computation</strong><ol><li>Run the <strong>Metric Computation Plugin</strong> on existing position data to calculate metrics such as distance covered, speed, and acceleration per player.</li><li>Select the position data source and optionally configure a smoothing filter for the position data before running.</li></ol></li><li><strong>Visualizations</strong><ol><li><strong>Top View:</strong> Displays player positions on a 2D pitch view synchronized with the video. Use display settings to toggle player labels, trails, and team colors.</li><li><strong>Heatmap:</strong> Shows spatial activity density per player or team over a selectable time range.</li><li><strong>Metric Charts:</strong> Compare player metrics as a table or chart. Filter by player, team, or time interval.</li></ol></li><li><strong>How to Export</strong><ol><li>Use the export button in the app bar to download CSV files of raw or aggregated positional data (e.g., full match, 1st half, 2nd half).</li><li>In the top-view, heatmap, and metric views you can save image snapshots or video exports.</li></ol></li></ol>"
+    "text": "<ol><li><strong>How to Start</strong><ol><li>Register or log in to your SportVid account.</li><li>Upload a match or training video (mp4, mov, mkv and other common formats).</li></ol></li><li><strong>How to Get Position Data</strong><ol><li>Run the <strong>Object Tracker plugin</strong> to automatically detect players and the ball in the video and generate bounding box tracks.</li><li>Use the <strong>DLT + RANSAC Plugin</strong> to compute a homography matrix for top-view projection by annotating landmarks on the pitch.</li><li>After calibration, positional data can be displayed on the top-view pitch.</li><li>Alternatively, you can manually upload position data if it is already available in a supported format.</li></ol></li><li><strong>Metric Computation</strong><ol><li>Run the <strong>Metric Computation Plugin</strong> on existing position data to calculate metrics such as distance covered, speed, and acceleration per player.</li><li>Select the position data source and optionally configure a smoothing filter for the position data before running.</li></ol></li><li><strong>Visualizations</strong><ol><li><strong>Top View:</strong> Displays player positions on a 2D pitch view synchronized with the video. Use display settings to toggle player labels, trails, and team colors.</li><li><strong>Heatmap:</strong> Shows spatial activity density per player or team over a selectable time range.</li><li><strong>Metric Charts:</strong> Compare player metrics as a table or chart. Filter by player, team, or time interval.</li></ol></li><li><strong>How to Export</strong><ol><li>Use the export button in the app bar to download CSV files of raw or aggregated positional data (e.g., full match, 1st half, 2nd half).</li><li>In the top-view, heatmap, and metric views you can save image snapshots or video exports.</li></ol></li></ol>"
   },
   "user": {
     "name": "Username",
@@ -91,7 +89,9 @@
     "admin_panel": "Admin Panel",
     "exit": "Exit",
     "add": "Add",
-    "cancel_and_delete": "Cancel & Delete"
+    "cancel_and_delete": "Cancel & Delete",
+    "restart_plugin": "Restart",
+    "replace_plugin_run": "Replace"
   },
   "field": {
     "required": "This field is required."
@@ -137,7 +137,8 @@
   "video_player": {
     "pip": {
       "playing_in_pip": "Video is playing in picture-in-picture"
-    }
+    },
+    "unsupported_browser": "This browser can't play the video (H.264/HLS). Please open SportVid in a current Chrome, Firefox, Edge or Safari."
   },
   "top_view": {
     "pip": {
@@ -183,6 +184,13 @@
         "full": "Full Court",
         "half_left": "Left Half",
         "half_right": "Right Half"
+      },
+      "zones": {
+        "top_wing": "Top Wing",
+        "top_side": "Top Side",
+        "center": "Center",
+        "bottom_side": "Bottom Side",
+        "bottom_wing": "Bottom Wing"
       }
     },
     "basketball": {
@@ -191,6 +199,17 @@
         "full": "Full Court",
         "half_left": "Left Half",
         "half_right": "Right Half"
+      },
+      "zones": {
+        "key": "Key",
+        "corner_top": "Corner Top",
+        "corner_bottom": "Corner Bottom",
+        "mid_top": "Midrange Top",
+        "mid_center": "Midrange Center",
+        "mid_bottom": "Midrange Bottom",
+        "three_top": "Three-Point Top",
+        "three_center": "Three-Point Center",
+        "three_bottom": "Three-Point Bottom"
       }
     },
     "climbing": {
@@ -203,7 +222,16 @@
   "lens_profile": {
     "title": "Camera & Lens",
     "heading": "Camera & lens",
-    "video_not_ready": "A lens profile can be assigned once the video has finished processing -- its resolution decides which profiles fit.",
+    "camera_motion": {
+      "static": "Static camera",
+      "pan": "Panning camera",
+      "zoom": "Zooming camera",
+      "pan_zoom": "Panning & zooming camera",
+      "unknown": "Camera motion unknown",
+      "pending": "Camera motion not detected yet",
+      "no_lens_solve": "Without a lens profile the lens is estimated from the video, which only works with a static camera. This video's camera is not detected as static, so the calibration will run without lens correction unless you pick a profile."
+    },
+    "video_not_ready": "A lens profile can be assigned once the video has finished processing. Its resolution decides which profiles fit.",
     "brand": "Camera brand",
     "model": "Camera model",
     "profile": "Lens profile",
@@ -225,19 +253,27 @@
     "error_unsupported_lens_profile": "This profile needs more than the plain fisheye model and cannot be used.",
     "error_incompatible_resolution": "This profile does not fit the video's resolution.",
     "error_invalid_lens_crop": "The selected recording mode has an invalid crop.",
-    "error_generic": "The lens profile could not be assigned."
+    "error_generic": "The lens profile could not be assigned.",
+    "rerun": {
+      "text": "Calibrations of this video were computed with the previous lens. Calibrate one of its calibration assets again with the new profile? This adds a calibration to the asset and makes it the active one; the earlier calibrations stay and can be picked again in the asset selection.",
+      "run": "Calibrate again",
+      "skip": "Not now",
+      "failed": "The calibration run could not be started.",
+      "calibration_count": "{n} calibration | {n} calibrations"
+    }
   },
   "calibration_asset": {
     "calibration": {
       "heading": "Pick the calibration this asset should use:",
-      "none": "No calibration yet -- just select this asset",
+      "none": "No calibration yet (just select this asset)",
       "lens_profile": "Lens profile: {name}",
       "lens_solved": "Lens solved from the video",
       "no_lens": "No lens correction",
-      "lens_notice": "No suitable lens could be found, so the points were not undistorted before the calibration. The calibration is probably less precise, especially near the image edges.",
+      "lens_notice": "No lens correction could be applied to this video, so the points were not undistorted before the calibration. The calibration is probably less precise, especially near the image edges.",
       "lens_notice_reason": "Reason: {reason}",
       "error": "{value} m error",
-      "error_unknown": "error unknown"
+      "error_unknown": "error unknown",
+      "pose": "Camera {height} m high · {tilt}° tilt · {fov}° field of view"
     },
     "not_selected": "No calibration asset selected.<br>Please create a new calibration asset or choose an existing one.",
     "title": "Calibration Asset",
@@ -260,13 +296,36 @@
       "view_vid_segments": "View video segments"
     },
     "view_pitch_overlay": "View pitch lines",
+    "camera_view": {
+      "button": "Camera",
+      "title": "Camera position and field of view",
+      "hint": "The calibrated camera and its horizontal field of view on the ground (an approximation: a tilted camera sees a slightly different area). A camera in the wrong place, e.g. on the pitch or on the far side, points to badly placed points or a wrong lens."
+    },
     "frames": {
       "title": "Marked frames ({count})",
       "points": "{count} pts",
       "distinct": "{count} / {required} different markers placed",
-      "min_hint": "The points of all frames are fitted together, and the same marker placed on several frames counts once -- repeats only average out the click error.",
+      "min_hint": "The points of all frames are fitted together, and the same marker placed on several frames counts once. Repeats only average out the click error.",
       "unknown_time": "Time not recorded",
       "delete": "Remove this frame's points"
+    },
+    "quality": {
+      "title": "Calibration quality of the points placed so far",
+      "levels": {
+        "insufficient": "Insufficient",
+        "weak": "Weak",
+        "fair": "Fair",
+        "good": "Good",
+        "strong": "Strong"
+      },
+      "measures": "{count} different points, {off_line} off the line holding most of them, spanning {spread} % of the frame.",
+      "next": "For the next level:",
+      "hints": {
+        "more_points": "place at least {count} different points",
+        "off_line": "place points off the line most of them lie on (at least {off_line} off it), e.g. the penalty mark or the far corner of the penalty area",
+        "spread": "spread the points over more of the image (at least {spread} % of the frame), including near the edges and close to the camera"
+      },
+      "top": "Enough points, well spread: the lens and the pitch should be pinned down well."
     }
   },
   "position_data": {
@@ -278,7 +337,6 @@
     "generate": {
       "cv_heading": "Via computer vision",
       "or": "or",
-      "bytetrack": "ByteTrack",
       "object_tracker": "Object Tracker",
       "calibration": "Camera calibration",
       "team_assignment": "Team Assignment",
@@ -289,7 +347,9 @@
       "player_tracking": "Player Tracking",
       "ball_tracking": "Ball Tracking",
       "new_run": "New run",
-      "waits_for_player_tracking": "Starts automatically once Player Tracking has finished."
+      "waits_for_player_tracking": "Starts automatically once Player Tracking has finished.",
+      "pitch_filter": "Pitch Filter",
+      "pitch_filter_hint": "Starts automatically once Player Tracking and the calibration have finished. Tracks outside the play area become bystanders."
     },
     "display_settings": {
       "title": "Display Settings",
@@ -301,6 +361,8 @@
       "offset": "Set offset",
       "mirror_xy": "Mirror XY coordinates",
       "area_size": "Area size",
+      "play_area": "Selected play area",
+      "limit_to_play_area": "Limit to play area",
       "set_zones": {
         "title": "Set Zones",
         "longitudinal": "Longitudinal",
@@ -333,7 +395,7 @@
     "generate": {
       "cv_heading": "Via computer vision",
       "detect_events": "Event detection",
-      "coming_soon": "Coming soon — there's no automatic event detection plugin yet.",
+      "coming_soon": "Coming soon: there's no automatic event detection plugin yet.",
       "or": "or",
       "upload_heading": "Via file upload"
     },
@@ -385,13 +447,15 @@
       }
     },
     "heatmap": {
-      "not_selected": "No position data selected.<br>Please run the Bytetrack plugin or upload position data manually.",
+      "not_selected": "No position data selected.<br>Please run the Object Tracker plugin or upload position data manually.",
       "area_size": "Area size",
       "display_mode": {
         "title": "Display mode",
         "heatmap": "Heatmap",
-        "movement": "Movement"
-      }
+        "movement": "Movement",
+        "average": "Avg. position"
+      },
+      "show_spread": "Show spread"
     },
     "events": {
       "no_events": "No events in the selected time range.",
@@ -524,59 +588,59 @@
       "video_view": "This is where all your uploaded videos are listed. Once uploaded, click on a video to open it in the analysis view.",
       "open_modal": "Click here to open the video upload modal.",
       "fill_form": "In the video upload modal, you can select a video file from your computer and fill in the required information about the video. Make sure to provide accurate information about the sport, division, age group, and field dimensions to ensure the best analysis results.",
-      "upload_video": "All required fields are filled — click the button to start the upload.",
+      "upload_video": "All required fields are filled. Click the button to start the upload.",
       "video_processing": "Your video is currently being processed. This may take some time depending on the video length and server load. Once processing is complete, it will be ready for analysis."
     },
     "analyse_video": {
       "video_view": "This is where all your uploaded videos are listed. Click the Analyse button on a video to open it in the analysis view.",
       "video_player": "This is the video player. You can play, pause and scrub through your video here. All visualizations can be synchronized to the current playback position.",
-      "top_view": "This is the top-view panel. It shows position data projected onto a 2D field — players, paths and team assignments. Use the controls to select which data to display.",
+      "top_view": "This is the top-view panel. It shows position data projected onto a 2D field: players, paths and team assignments. Use the controls to select which data to display.",
       "visualization_tabs": "These tabs give you different ways to explore your data: Timeline for annotated events, Events for a structured event list, Heatmap for spatial density, and Metrics for player and team performance data.",
       "appbar_actions": "The toolbar gives you quick access to the main tools: run plugins to process your video, check the run history, manage annotation shortcuts, and export your data."
     },
     "run_plugin": {
-      "position_data": "Actions that process your video now live right where their result is used, instead of behind a central menu. Here in the empty pitch view, you can generate position data — run ByteTrack for player tracking, set up a DLT+RANSAC camera calibration, or upload position data manually.",
+      "position_data": "Actions that process your video now live right where their result is used, instead of behind a central menu. Here in the empty pitch view, you can generate position data: run the Object Tracker for player tracking, set up a DLT+RANSAC camera calibration, or upload position data manually.",
       "kpi_tab": "Once position data is available, open the Metrics tab: computing metrics (distance covered, velocity, metabolic power, and more) happens inline, right there."
     },
     "check_status": {
-      "open_modal": "Click here to open the plugin run history. This is where you can see the status of all your plugin runs — whether they are queued, running, completed, or if any errors occurred.",
+      "open_modal": "Click here to open the plugin run history. This is where you can see the status of all your plugin runs, whether they are queued, running, completed, or if any errors occurred.",
       "status_table": "This table lists all plugin runs for the current video. Each row shows the plugin name, the date it was run, its progress, and its current status. You can use this to track ongoing runs or review past results.",
       "delete_panel": "Expand this section to delete plugin runs. You can delete all runs for your account, all runs for the current video, all runs of a specific plugin type for the current video, or select individual runs to remove. This is useful to clean up old or failed runs."
     },
     "export": {
-      "open_modal": "Click here to open the export panel. Important: export options that rely on computed data — such as metrics or position data — will only work if that data has already been generated.",
+      "open_modal": "Click here to open the export panel. Important: export options that rely on computed data (such as metrics or position data) will only work if that data has already been generated.",
       "export_panel": "The left panel lists all available export formats. You can export raw position data, computed metrics (regular or aggregated), merged or individual CSV files, or annotation formats like ELAN. Choose the format that fits your needs.",
       "export_select": "To select an export format, just click it in the list. For this tutorial, select 'Metrics (aggregated)'.",
       "export_details": "After selecting a format, you see its configuration options. Depending on the format, you may need to choose teams, time ranges, specific metrics, or other parameters. Once configured, click the Export button to download the file. Remember: if the required data hasn't been computed yet, the dropdowns will be empty and the export won't be possible."
     },
     "dlt_ransac": {
-      "intro": "Click here to open the DLT+RANSAC card. It computes a static camera calibration by mapping annotated landmark points from the pitch view to their corresponding positions in the video. This calibration is needed to convert pixel coordinates into real-world pitch coordinates, enabling accurate position data generation.<br><br>To apply it, you first need a calibration asset — a set of reference points defined on the pitch view.",
+      "intro": "Click here to open the DLT+RANSAC card. It computes a static camera calibration by mapping annotated landmark points from the pitch view to their corresponding positions in the video. This calibration is needed to convert pixel coordinates into real-world pitch coordinates, enabling accurate position data generation.<br><br>To apply it, you first need a calibration asset: a set of reference points defined on the pitch view.",
       "create_select": "If you don't have a calibration asset yet, click <em>Create</em> to set one up. Use <em>Select</em> to load an existing asset.",
       "create_modal": "Choose the calibration type: <em>Marker</em> uses individual landmark points (e.g. corner flags, penalty spots), <em>Segment</em> uses line segments. Select the type matching your setup, then click <em>Create</em>.",
       "calibration_asset_btn": "Via this button you can create a new calibration asset, save the current one, update an existing one, or switch to a different saved asset.",
-      "object_btn": "This button shows your current calibration type (<em>Marker</em> or <em>Segments</em>). In <em>Marker</em> mode you can add custom markers or remove existing ones through it. The two overlays — the markers you placed in the video and the projected pitch markings — are switched in the video player's display settings.",
+      "object_btn": "This button shows your current calibration type (<em>Marker</em> or <em>Segments</em>). In <em>Marker</em> mode you can add custom markers or remove existing ones through it. The two overlays (the markers you placed in the video and the projected pitch markings) are switched in the video player's display settings.",
       "object_info": "Left-click a marker in the pitch view to open a zoomed video overlay, where you can precisely place it on the corresponding video position. Right-click a marker to de-toggle it and remove the video mapping.<br><br>Once all markers are set, save the asset via the <em>Calibration Asset</em> button, then go back to the empty pitch view and click <em>Apply Calibration</em> on the DLT+RANSAC card with the saved asset selected."
     },
-    "posdata_bytetrack": {
-      "intro": "Click here to open the ByteTrack card. It performs object tracking directly on the video, detecting and tracking players and the ball frame by frame, generating bounding boxes for each detected object.<br><br>The tracking results can later be used together with a camera calibration (DLT+RANSAC) to compute real-world position data, which in turn enables metric computation.",
+    "posdata_object_tracker": {
+      "intro": "Click here to open the Object Tracker card. It performs object tracking directly on the video, detecting and tracking players and the ball frame by frame, generating bounding boxes for each detected object.<br><br>The tracking results can later be used together with a camera calibration (DLT+RANSAC) to compute real-world position data, which in turn enables metric computation.",
       "fps": "Set the frames per second (FPS) used for tracking. The value is pre-set to your video's frame rate, which is the recommended choice. It ensures every frame is analyzed and no motion is missed.<br><br>You can freely adjust it: a <em>lower</em> FPS speeds up processing but may cause the tracker to lose fast-moving objects between frames. A <em>higher</em> FPS than the video's native rate has no benefit, as no additional information is available.",
-      "run_plugin": "Click 'Start Tracking' to start the ByteTrack tracking. The progress can be tracked in the History panel or right here on the card. Once completed, the tracking results can be used for position data generation via Metric Computation."
+      "run_plugin": "Click 'Start Tracking' to start the tracking. The progress can be tracked in the History panel or right here on the card. Once completed, the tracking results can be used for position data generation via Metric Computation."
     },
     "posdata_manual": {
       "upload_open": "Click the upload button to open the position data upload dialog.",
       "upload_modal": "Fill in the required fields: give the data a name, select its format, and attach the corresponding file. Depending on the format, additional fields such as delimiter or coordinate origin may appear.",
-      "format_select": "Select the format that matches your position data file. Different providers use different conventions — choosing the correct format ensures the data is parsed and converted correctly.",
+      "format_select": "Select the format that matches your position data file. Different providers use different conventions, so choosing the correct format ensures the data is parsed and converted correctly.",
       "upload": "Once all fields are filled in, click 'Upload'. The system will automatically run the <em>Posdata Convert</em> plugin afterwards to normalize the data into the internal format, making it available for visualization and metric computation."
     },
     "kpi_computation": {
       "intro": "Click here to open the metric computation card. It calculates performance metrics such as distance covered, velocity, metabolic power, equivalent distance, and centroid distance based on player position data.",
-      "format_select": "Select the data format that matches your position data source. Choosing 'SportVid' enables the ByteTrack run and calibration selectors below. All other formats use an externally uploaded position data file.",
-      "tracking_data": "Select the position data to use for the computation. This dropdown lists the position data files that have been uploaded or generated for this video.<br><br>If you selected 'SportVid' as the format, you will instead see a ByteTrack run and calibration asset selector. Choose the corresponding run and the calibration asset used during tracking.",
+      "format_select": "Select the data format that matches your position data source. Choosing 'SportVid' enables the Object Tracker run and calibration selectors below. All other formats use an externally uploaded position data file.",
+      "tracking_data": "Select the position data to use for the computation. This dropdown lists the position data files that have been uploaded or generated for this video.<br><br>If you selected 'SportVid' as the format, you will instead see an Object Tracker run and calibration asset selector. Choose the corresponding run and the calibration asset used during tracking.",
       "advanced_options": "The 'Advanced Options' panel lets you configure an optional <em>smoothing filter</em> for the position data before computing metrics. You can choose between a 'Butterworth lowpass' or a 'Savitzky-Golay lowpass' filter, and adjust their hyperparameters. If you are unsure, leaving this at 'None' is a good default.",
       "run_plugin": "Click 'Compute Metrics' to start the metric computation. The progress can be tracked in the History panel. Once completed, results will appear right here in the Metrics tab."
     },
     "top_view": {
-      "pitch_overview": "The top-view shows your position data projected onto a 2D area — this could be a soccer pitch, a handball court, a basketball court, a climbing wall, or any other defined playing field. Each tracked entity appears as a colored dot, grouped and colored by team or assignment.",
+      "pitch_overview": "The top-view shows your position data projected onto a 2D area. This could be a soccer pitch, a handball court, a basketball court, a climbing wall, or any other defined playing field. Each tracked entity appears as a colored dot, grouped and colored by team or assignment.",
       "controls": "When the top-view is not synchronized with the video player, you can control playback independently. Use the <em>play button</em> to start or pause, and the <em>slider</em> below to seek to any position. The time code next to the download button shows the current position within the position dataset.",
       "display_settings_open": "Click <em>Display Settings</em> to open the customization menu.",
       "display_settings": "The Display Settings menu lets you adjust everything about how the top-view looks:<br><br><strong>Playback:</strong> Toggle synchronization with the video player, or set a time offset to align position data and video.<br><br><strong>Visibility:</strong> Show or hide bounding boxes (if available), player IDs on the dots, or toggle individual players and teams on/off. You can also adjust team colors.<br><br><strong>Metric Overlays</strong> (View Metrics submenu): Overlay computed metrics like <em>Space Control</em> (Voronoi-based) or <em>Effective Playing Space</em> (convex hull) directly on the field.<br><br><strong>Area & Grid:</strong> Switch between different predefined area sizes, or configure longitudinal and transverse grid lines.<br><br><strong>Position Data:</strong> Upload a new position data file or switch to a different already-loaded dataset.",
@@ -584,7 +648,7 @@
     },
     "heatmap": {
       "tab_switch": "The <em>Heatmap</em> tab visualizes the spatial distribution of player positions over time.",
-      "pitch_overview": "This is the playing field. The heatmap or movement trace is rendered directly on top of it. The displayed area can be adjusted — for example, you can zoom in to show only one half of the pitch.",
+      "pitch_overview": "This is the playing field. The heatmap or movement trace is rendered directly on top of it. The displayed area can be adjusted. For example, you can zoom in to show only one half of the pitch.",
       "player_legend": "Below the pitch you can select which players to include in the visualization. Click an individual player dot to toggle them on or off. Click a team name to select or deselect the entire team at once.",
       "settings": "The toolbar above the pitch gives you several controls:<br><br><strong>Area size:</strong> switch between the full field and sub-areas such as one half or one penalty box.<br><strong>Display mode:</strong> toggle between a classic <em>heatmap</em> (density overlay) and a <em>movement trace</em> (individual dot paths).<br><strong>Save:</strong> export a high-resolution screenshot of the current visualization.<br><strong>Time sync:</strong> quickly sync the start or end of the time window to the current video position, or jump to the full match, first half, or second half.",
       "time_selector": "The time range selector (right) and the sync menu (left) work together to filter the heatmap to any time window.<br><br>Drag the left or right handle on the range selector to set the start and end time. The sync menu lets you snap either handle to the <em>current video position</em> for frame-accurate selection, or jump instantly to the <em>full match</em>, <em>first half</em>, or <em>second half</em>."
@@ -600,15 +664,39 @@
       "video_select": "Select a video from the list to open the analysis view.",
       "choose_path": "How do you want to provide position data?",
       "choose_manual": "Manual Upload",
-      "choose_bytetrack": "ByteTrack (Automatic)",
+      "choose_object_tracker": "Object Tracker (Automatic)",
       "manual_upload": "Use the upload button to import your position data file. See the <em>Position Data (Manual)</em> tutorial for a detailed walkthrough.",
-      "select_dlt": "This is the DLT+RANSAC calibration button. If you don't have a calibration asset yet, create one first — the <em>DLT+RANSAC</em> tutorial walks you through this step by step.",
-      "select_bytetrack": "Now click this ByteTrack button to open its card, set the FPS to match your video's frame rate, then click <em>Start Tracking</em> to generate position data. See the <em>ByteTrack</em> tutorial for a detailed walkthrough."
+      "select_dlt": "This is the DLT+RANSAC calibration button. If you don't have a calibration asset yet, create one first. The <em>DLT+RANSAC</em> tutorial walks you through this step by step.",
+      "select_object_tracker": "Now click this Object Tracker button to open its card, set the FPS to match your video's frame rate, then click <em>Start Tracking</em> to generate position data. See the <em>Object Tracker</em> tutorial for a detailed walkthrough."
     }
   },
   "modal": {
     "error": {
-      "title": "Error"
+      "title": "Error",
+      "messages": {
+        "quota_exceeded": "Your storage quota is used up. Delete videos or tracking data to free space.",
+        "file_too_large": "The file is larger than the size allowed for your account.",
+        "wrong_file_extension": "This file type is not supported.",
+        "downloading_error": "The file could not be stored on the server. Please try again.",
+        "database_error": "The upload could not be saved. Please try again.",
+        "not_exist": "The video no longer exists or you have no access to it.",
+        "unknown": "The upload failed. Please try again.",
+        "video_upload": {
+          "wrong_file_extension": "This file type is not supported. Videos must be .mp4, .m4v, .mov, .mkv, .webm, .avi, .mts, .m2ts or .ogv files."
+        },
+        "tracking_data_upload": {
+          "wrong_file_extension": "This file type is not supported. Tracking data and metadata must be .csv or .xml files.",
+          "missing_values": "A file is missing. Select a tracking data file; DFL data also needs its metadata file.",
+          "validation_error": "The upload settings don't fit this video. Kinexon data, for example, needs the video's pitch size (length and width).",
+          "unknown": "The tracking data upload failed. Please try again."
+        },
+        "timeline_import": {
+          "wrong_file_extension": "This file type is not supported. Timelines can only be imported from .eaf (ELAN) files.",
+          "unknown": "The timeline import failed. Please check the file and try again."
+        },
+        "network_error": "No connection to the server. Please check your network and try again.",
+        "internal_error": "The server ran into an error. Please try again later."
+      }
     },
     "admin": {
       "delete_account": {
@@ -661,6 +749,7 @@
     },
     "delete_account": {
       "title": "Delete Account",
+      "error": "The account could not be deleted. Please try again.",
       "success": "Account successfully deleted"
     },
     "video": {
@@ -675,10 +764,10 @@
         "validate": {
           "file_required": "Please select a file with a maximum file size of {maxSize}",
           "file_exceeds": "File exceeds your maximum file size of {maxSize}",
-          "file_format_invalid": "File is not in the .mp4 format."
+          "file_format_invalid": "Unsupported video format. Allowed: .mp4, .m4v, .mov, .mkv, .webm, .avi, .mts, .m2ts, .ogv."
         },
         "hint": "Maximum file size: {maxSize}",
-        "file": "Select a video file [mp4]",
+        "file": "Select a video file [mp4, mov, mkv, ...]",
         "video_title": "Video title",
         "success": "Video successfully uploaded",
         "division": "Select division",
@@ -691,6 +780,8 @@
         "field_width": "Field width [m]",
         "field_warning": "If no dimensions are specified, default dimensions of {defaultLength}x{defaultWidth} m are used. This may affect the accuracy of the analysis.",
         "field_warning_no_sport": "Please select a sport first so that the correct default field dimensions can be applied.",
+        "not_specified": "Not specified",
+        "metadata_hint": "Fields left unspecified won't be stored in the video's metadata, so the video can't be filtered or searched by them later.",
         "divisions": {
           "liga_1": "League 1",
           "liga_2": "League 2",
@@ -796,6 +887,52 @@
         },
         "file_name": "kpi_aggregated_data"
       },
+      "pdf_report": {
+        "export_name": "PDF report",
+        "file_name": "report",
+        "include_team_summary": "Team summary",
+        "include_top_lists": "Top lists",
+        "include_player_tables": "Player tables",
+        "title": "Analysis report",
+        "no_data": "There are no metrics for the selected teams and time range.",
+        "info": {
+          "time_range": "Time range",
+          "play_area": "Pitch area",
+          "play_area_limited": "limited to the pitch filter's play area",
+          "play_area_full": "whole pitch",
+          "created": "Created on {date}"
+        },
+        "sections": {
+          "team_summary": "Team summary",
+          "top_lists": "Top {n}",
+          "player_tables": "KPIs per player",
+          "average_positions": "Average positions",
+          "heatmaps": "Heatmaps",
+          "movement": "Movement"
+        },
+        "summary": {
+          "kpi": "Metric",
+          "total_or_max": "Total / max",
+          "average": "Avg. per player",
+          "player_count": "Players"
+        },
+        "player": {
+          "number": "No.",
+          "name": "Name",
+          "player": "Player"
+        },
+        "kpi": {
+          "distance": "Distance [m]",
+          "velocity_max": "V",
+          "equivalent_distance": "Equiv. distance [m]",
+          "metabolic_work": "Met. work [J/kg]",
+          "centroid_distance_max": "Centroid dist."
+        },
+        "include_average_positions": "Average positions",
+        "include_heatmaps": "Heatmap per team",
+        "average_hint": "Paler dots: less time on the pitch.",
+        "include_movement": "Movement per team"
+      },
       "json": {
         "export_name": "JSON"
       },
@@ -805,17 +942,9 @@
     },
     "plugin": {
       "title": "Plugins",
-      "search": "Search Plugin",
+      "batch_hint": "Runs the plugin once for each of the {n} selected videos. Only plugins that don't need anything of one particular video (a tracking run, a calibration, position data) are offered here; the others are on the cards of the analysis view.",
+      "batch_none": "None of the batch plugins can run right now.",
       "select": "Select Plugin",
-      "groups": {
-        "audio": "Audio Analysis",
-        "aggregation": "Timeline Aggregation",
-        "color": "Color Analysis",
-        "face": "Face Analysis",
-        "identification": "Concept Recognition",
-        "shot": "Shot Analysis",
-        "tracking": "Player and Object Tracking"
-      },
       "status": {
         "unknown": "UNKNOWN",
         "error": "ERROR",
@@ -840,8 +969,45 @@
         "pitch_too_small": "A {field_length} × {field_width} m pitch is too small for the standard markings.",
         "camera_not_static": "The lens calibration needs a static camera (detected: {camera_motion}).",
         "camera_motion_unknown": "The lens calibration needs a static camera, but the camera motion of this video has not been classified as static (yet).",
-        "not_enough_keypoints": "At least {required} different keypoints are needed, got {count}.",
-        "lens_solver_failed": "No lens could be fitted to this video."
+        "not_enough_keypoints": "The lens calibration needs at least {required} different keypoints, got {count}. Place them spread over the visible pitch, including near the image edges and close to the camera, and run the calibration again.",
+        "lens_solver_failed": "No lens could be fitted from the placed keypoints. Place at least 6 different keypoints spread over the visible pitch, including near the image edges and close to the camera, and run the calibration again.",
+        "points_on_one_line": "All placed points lie on one pitch line, which does not determine the calibration. Place points off that line too, e.g. the penalty mark or the far corners of the penalty area, and run the calibration again.",
+        "calibration_not_computed": "The calibration has not been computed yet; run a calibration on it first.",
+        "pitch_limiter_not_on_pitch": "A point of the play area is not on the pitch (outside the frame, above the horizon or far off the pitch).",
+        "invalid_pitch_limiter": "The play area needs at least 3 points that are not on one line.",
+        "interrupted": "The run was interrupted by a server restart and was not started again.",
+        "analyser_missing_output": "The analysis finished without all of its results.",
+        "analyser_error": "The analysis failed.",
+        "analyser_plugin_failed": "The analysis failed on the inference server.",
+        "analyser_input_not_found": "An input of the analysis was missing on the inference server.",
+        "analyser_plugin_not_deployed": "The analysis is not running on the inference server.",
+        "analyser_inference_unreachable": "The inference server could not be reached.",
+        "analyser_inference_timeout": "The inference server did not answer in time.",
+        "analyser_invalid_response": "The inference server sent an invalid answer.",
+        "analyser_cancelled": "The analysis was cancelled.",
+        "analyser_job_lost": "The analyser lost the job, most likely because it was restarted.",
+        "analyser_internal_error": "The analyser failed.",
+        "not_requeued": {
+          "interrupted_again": "It had already been interrupted once before.",
+          "uploaded_files": "Its uploaded files are no longer available.",
+          "has_results": "It had already stored results.",
+          "too_old": "The interruption was too long ago.",
+          "owner_missing": "The video's owner no longer exists.",
+          "unknown_plugin": "The plugin no longer exists.",
+          "parameters_invalid": "Its parameters are no longer valid.",
+          "no_request_parameters": "Its parameters were not recorded."
+        }
+      },
+      "outcome": {
+        "reason": "Reason: {reason}",
+        "calibration": {
+          "planned_calibration_static_dlt": "DLT with lens profile",
+          "planned_calibration_lens_solve": "Solving the lens from the video, then DLT",
+          "lens_profile": "DLT with lens profile “{name}”",
+          "lens_solved": "DLT with a lens solved from the video",
+          "no_lens": "DLT without lens correction",
+          "no_lens_hint": "No lens correction could be applied to this video, so the points were not undistorted before the calibration. The calibration is probably less precise, especially towards the image edges."
+        }
       },
       "advanced_options": "Advanced Options",
       "timeline_name": "Timeline name",
@@ -876,11 +1042,6 @@
         "min": "Minimum",
         "prod": "Product"
       },
-      "bytetrack": {
-        "plugin_name": "ByteTrack",
-        "plugin_description": "This plugin performs multi-object tracking (MOT). It uses the 'bytetrack_x_mot17' model from https://github.com/ifzhang/ByteTrack.",
-        "timeline_name": "ByteTrack"
-      },
       "object_tracker": {
         "plugin_name": "Object Tracking",
         "plugin_description": "This plugin performs multi-object tracking (MOT) directly on the video. It detects and tracks players and the ball frame by frame, generating bounding boxes for each detected object. The detector model used for the underlying object detection, as well as its parameters and the tracker parameters, can be freely configured.<br><br>The tracking results can later be used together with a camera calibration (DLT+RANSAC) to compute real-world position data.",
@@ -888,8 +1049,12 @@
         "tracking_target": "Tracking Target",
         "tracking_target_player": "Player",
         "tracking_target_ball": "Ball",
+        "ball_tracker_low_fps_hint": "Below {min} fps the Kalman ball tracker does not run. Only the raw ball detections are output: no smoothing, possibly several candidates per frame and no gap filling.",
         "detector": "Detector Model",
         "tracker": "Tracker",
+        "ball_detector": "Ball Detector",
+        "ball_detector_none": "None",
+        "ball_detector_hint": "Tracks the ball in the same run with its own model. Slow: about 4 min per minute of video.",
         "confidence_threshold": "Confidence Threshold",
         "batch_size": "Batch Size",
         "nms_thresh": "NMS Threshold",
@@ -996,12 +1161,12 @@
       },
       "calibration_lens_solve": {
         "plugin_name": "Lens self-calibration + DLT from annotated landmarks",
-        "plugin_description": "Estimates the lens distortion of a static camera from the video itself: the annotated landmarks plus the field markings painted around them, without needing a lens profile. The homography is then fitted on the undistorted landmarks. Needs a static camera and at least 6 annotated landmarks spread over the image; otherwise the homography is fitted on the landmarks without lens correction and the calibration is marked accordingly.",
-        "calibration_id_hint": "Select a calibration asset whose landmarks are placed on the field template.",
+        "plugin_description": "Estimates the lens distortion of a static camera from the video itself: the annotated landmarks plus the field markings painted around them, without needing a lens profile. The homography is then fitted on the undistorted landmarks. Needs at least 6 annotated landmarks spread over the visible pitch; with fewer, or when no lens can be fitted from them, the run stops and asks for more or better-spread landmarks. Only for videos the lens calibration does not apply to (another sport, a camera that is not static) is the homography fitted without lens correction, and the calibration marked accordingly.",
+        "calibration_id_hint": "Select a calibration asset with at least 6 landmarks placed on the field template, spread over the visible pitch.",
         "num_frames": "Frames",
         "num_frames_hint": "Number of frames sampled across the video to detect the field markings in.",
         "rounds": "Detection Rounds",
-        "rounds_hint": "Maximum detect-and-fit rounds; stops earlier once no further field markings are found.",
+        "rounds_hint": "Maximum detect-and-fit rounds; stops earlier once the calibration stops changing between rounds (most videos need 4 to 8).",
         "poly_degree": "Polynomial Degree",
         "poly_degree_hint": "Degree of the angular polynomial fitted as the lens distortion model."
       },
@@ -1028,170 +1193,47 @@
         "window_length": "Window Length (Savitzky-Golay)",
         "poly_order": "Polynomial Order (Savitzky-Golay)"
       },
-      "audio_waveform": {
-        "plugin_name": "Audio Waveform",
-        "plugin_description": "This plugin computes the waveform of the audio signal for basic sound analysis.",
-        "timeline_name": "Audio Waveform",
-        "sr": "Sampling Rate"
-      },
-      "audio_rms": {
-        "plugin_name": "Audio Volume (Root Mean Square)",
-        "plugin_description": "This plugin computes the audio volume by computing the root mean square (RMS) of the audio signal. It could, for example, reveal scenes with silence or sudden volume changes in a film.",
-        "timeline_name": "RMS Volume"
-      },
       "whisper": {
         "plugin_name": "Speech Recognition (Whisper)",
         "plugin_description": "This plugin uses <a href=\"https://openai.com/research/whisper\">OpenAI's Whisper model</a> to automatically provide a transcription of the spoken language in the video. It supports more than 100 languages. A list of supported languages can be found <a href=\"https://github.com/openai/whisper?tab=readme-ov-file#available-models-and-languages\">here</a>. <br><br> After performing the plugin, the transcript can be found in the tab \"Transcript\" and you can search for words within it."
       },
-      "audio_frequency": {
-        "plugin_name": "Audio Spectrogram",
-        "plugin_description": "This plugin computes the spectrogram of the audio signal that could reveal rhytmic patterns (e.g., music), voices, or other sound patterns.",
-        "timeline_name": "Audio Spectrogram",
-        "sr": "Sampling Rate",
-        "n_fft": "Length of the FFT (Fast Fourier Transform) window"
-      },
-      "blip": {
-        "plugin_name": "Visual Question Answering (InstructBLIP)",
-        "plugin_description": "This plugin uses the large vision language model <a href=\"https://arxiv.org/abs/2305.06500\">InstructBLIP</a> that is similar to GPT-4 to perform question answering over the video. It can be used for various purposes, for example, to automatically find concepts within the video. Here are some examples: <br><br> <em>Does this image show a car? Please answer with yes or no! <br> Does this image show at least three persons? Please answer with yes or no! <br> Is this photo taken in a restaurant? Please answer with yes or no!</em>",
-        "timeline_name": "InstructBLIP Visual QA",
-        "search_term": "Question"
-      },
-      "clip": {
-        "plugin_name": "Single-Object Classification (CLIP)",
-        "plugin_description": "This plugin uses <a href=\"https://openai.com/research/clip\">OpenAI's CLIP (Contrastive Language-Image Pretraining) model</a> that allows to search the video content for arbritrary visual concepts given a textual description. The textual description should describe the concept of interest in simple, unambigous terms. Here is an example: <em>A photo of a car.</em> <br><br>CLIP works well for a large variety of concepts (e.g., objects, places, events, daytimes, weather conditions, etc.) that can be identified from a single video frame. To identify concepts that require temporal context from the video such as human actions, we recommend using the \"Action Recognition\" plugin. <br><br> Please note that the plugin required more time if you first use it for a video. After the first use, the results will be computed much faster.",
-        "timeline_name": "Object Classification",
-        "search_term": "Concept Description"
-      },
-      "clip_ontology": {
-        "plugin_name": "Multi-Object Classification (CLIP)",
-        "plugin_description": "This plugin uses <a href=\"https://openai.com/research/clip\">OpenAI's CLIP (Contrastive Language-Image Pretraining) model</a> that allows to search the video content for a set of arbritrary visual concepts given a csv file containing the concept name and an associated textual description. The textual description should describe the concept of interest in simple, unambigous terms. Here is an example: <br><br> \"day\",\"a photo taken at daylight\" <br> \"night\",\"a photo taken during the night\" <br><br> It works well for a large variety of concepts (e.g., objects, places, events, daytimes, weather conditions, etc.) that can be identified from a single video frame. To identify concepts that require temporal context from the video such as human actions, we recommend using the \"Action Recognition\" plugin. <br><br> Please note that the plugin required more time if you first use it for a video. After the first use, the results will be computed much faster.",
-        "timeline_name": "Object Classification",
-        "concepts": "Concept Lexicon",
-        "concepts_hint": "Csv file with timeline name and a description for the concept in each row"
-      },
-      "x_clip": {
-        "plugin_name": "Action Classification (X-CLIP)",
-        "plugin_description": "This plugin uses <a href=\"https://arxiv.org/abs/2207.07285\">X-CLIP</a> that allows to search the video content for arbritrary actions given a textual description. The textual description should describe the action in simple, unambigous terms. Here is an example: <em>A video showing a person dancing</em> <br><br> Please note that the plugin required more time if you first use it for a video. After the first use, the results will be computed much faster.",
-        "timeline_name": "Action Classification",
-        "search_term": "Action Description"
-      },
-      "color_analysis": {
-        "plugin_name": "Dominant Color(s)",
-        "plugin_description": "This plugin uses a clustering algorithm (k-Means) to determine the top-k dominant colors within the video. The number of dominant colors can be selected by the slider below.",
-        "timeline_name": "Dominant Color(s)",
-        "slider": "Number of dominant color(s)",
-        "buttongroup": "Show dominant color(s) in:",
-        "singletimeline": "Single Timeline",
-        "multipletimelines": "Individual Timelines",
-        "max_resolution": "Maximum Image Resolution",
-        "max_iter": "Maximum Number of Iterations for k-Means Clustering"
-      },
-      "color_brightness_analysis": {
-        "plugin_name": "Video Brightness",
-        "plugin_description": "This plugin computes the brightness of frames within the video. It can reveal darker and brighter content that can, for example, reveal the daytime of a scene.",
-        "timeline_name": "Video Brightness"
-      },
-      "facedetection": {
-        "plugin_name": "Face Detection",
-        "timeline_name": "Faces"
-      },
-      "face_clustering": {
-        "plugin_name": "Face Clustering",
-        "clustering_method_name": "Select a clustering method",
-        "plugin_description": "This plugin automatically performs a clustering algorithm to automatically determine the dominant faces (persons) in the video. Selecting the threshold for clustering is crucial to achieve good results. After performing the clustering, each resulting cluster visible in the tab \"Faces\" should ideally only contain images of the same person. If this is not the case, the threshold needs to be lowered so that fewer images are grouped in the same cluster. <br><br>Note that after performing the clustering, the clusters can be manually adjusted and a person constellation graph can be created in the tab \"Faces\". Moreover, you can create a timeline for a specific person to see when the person is visible in the video.",
-        "threshold": {
-          "hint_left": "More clusters, higher cluster purity",
-          "hint_right": "Less clusters, lower cluster purity"
-        },
-        "max_cluster": {
-          "hint_left": "Less clusters to display",
-          "hint_right": "More clusters to display"
-        },
-        "max_faces": {
-          "hint_left": "Less faces per clusters",
-          "hint_right": "More faces per clusters"
-        },
-        "min_face_height": {
-          "hint_left": "Smaller minimum face height",
-          "hint_right": "Larger minimum face height"
-        }
-      },
-      "faceemotion": {
-        "plugin_name": "Face Emotion Recognition",
-        "plugin_description": "This plugin automaticalyl recognizes the facial expression for each face found in the video. It differentiates between seven basic emotions: Angry, Disgust, Fear, Happy, Sad, Surprise, and Neutral. <br><br> Please note that there can be multiple faces visible at the same time. The timelines created by this plugin show that maximum score for each emotion over all faces visible at the same time.",
-        "timeline_name": "Face Emotions",
-        "fps": "Frames per Second (FPS)",
-        "min_facesize": "Minimum Face Size [px]"
-      },
-      "face_identification": {
-        "plugin_name": "Face Identification with an Example Image",
-        "plugin_description": "This plugin perform a face identification based on an uploaded example image of the person of interest. Please note that the image must be uploaded as a jpg file and that it should only contain the person you are interested in. The plugin might fail, if the face is not detected in your uploaded photo. So, please make sure that the face is clearly and entirely visible. <br><br> To automatically identify the main characters within the video, we recommend using the \"Face Clustering\" plugin.",
-        "timeline_name": "Face Identification",
-        "query_images": "Select query image (jpg format)",
-        "query_images_hint": "*The image should only the person you want to search for in good resolution and quality"
-      },
-      "ocr": {
-        "plugin_name": "OCR",
-        "timeline_name": "OCR",
-        "search_term": "Search Term"
-      },
-      "facesize": {
-        "plugin_name": "Face Size Analysis",
-        "timeline_name": "Face Size"
-      },
-      "place_clustering": {
-        "plugin_name": "Place Clustering",
-        "plugin_description": "This plugin automatically performs a clustering algorithm to automatically determine the dominant places in the video. Selecting the threshold for clustering is crucial to achieve good results. After performing the clustering, each resulting cluster visible in the tab \"Places\" should ideally only contain images of the same place. If this is not the case, the threshold needs to be lowered so that fewer images are grouped in the same cluster. <br><br>Note that after performing the clustering, the clusters can be manually adjusted and a constellation graph can be created. Moreover, you can create a timeline for a specific place to see when the place is visible in the video.",
-        "encoder_name": "Select an image encoder",
-        "clustering_method_name": "Select a clustering method",
-        "threshold": {
-          "hint_left": "More clusters, higher cluster purity",
-          "hint_right": "Less clusters, lower cluster purity"
-        },
-        "max_cluster": {
-          "hint_left": "Less clusters to display",
-          "hint_right": "More clusters to display"
-        }
-      },
-      "place_identification": {
-        "plugin_name": "Place Identification"
-      },
-      "places_classification": {
-        "plugin_name": "Place Recognition",
-        "plugin_description": "This plugin uses a model trained on the <a href=\"http://places2.csail.mit.edu/\">Places365 dataset</a> to identify places within the video in three hierarchy levels with 3, 16, and 365 place categories. The first hierarchy level contains the places: indoor, outdoor natural, and outdoor man-made. The set of place categories in the other levels can be found <a href=\"https://docs.google.com/spreadsheets/d/1H7ADoEIGgbF_eXh9kcJjCs5j_r3VJwke4nebhkdzksg/edit#gid=142478777\">here</a>.",
-        "timeline_name": "Places"
-      },
-      "shot_detection": {
-        "plugin_name": "Shot Boundary Detection",
-        "plugin_description": "This plugin automatically detects shots boundaries within the video using a deep learning model. You can create or merge cuts by right-clicking on the resulting timeline.",
-        "timeline_name": "Shots"
-      },
-      "shot_density": {
-        "plugin_name": "Shot Density",
-        "plugin_description": "This plugin predicts the density of the shots within a video. In this way, you can differentiate between slow and fast-paced scenes. The computation is performed based on a selected timeline, e.g., the timeline that is created by the \"Shot Boundary Detection\" plugin.",
-        "timeline_name": "Shot Density",
-        "input_timeline": "Select Timeline",
-        "kernel": "Gaussian",
-        "bandwidth": "Bandwidth"
-      },
-      "shot_scalar_annotation": {
-        "plugin_name": "Scalar Shot Annotation",
-        "plugin_description": "This plugin annotates shots based on a selected shot timeline with the average value of a timeline with scalar values. This plugin can be primarily used to import information created within TIB-AV-A to <a href=\"https://archive.mpi.nl/tla/elan\">ELAN</a>.",
-        "timeline_name": "Scalar Shot Annotation"
-      },
-      "shot_type_classification": {
-        "plugin_name": "Shot Size Classification",
-        "plugin_description": "This plugin predicts the shot sizes within the video based on a deep learning model. It differentiates between five shots sizes: Extreme Close-Up, Close-Up, Medium Shot, Full Shot, and Long Shot. <br><br>By selecting a timeline that contains shots, e.g., the timeline that is created by the \"Shot Boundary Detection\" plugin, each shot will be automatically labeled by its dominant shot size.",
-        "timeline_name": "Shot Sizes"
-      },
       "thumbnail": {
-        "plugin_name": "Thumbnail Generation",
-        "plugin_description": "This plugin creates thumbnails for the video that are used in the tab \"Shots\". The plugin is automatically performed once a video is uploaded. Please only perform it again if the thumbnails appear to be missing."
+        "plugin_name": "Thumbnail Generation"
       },
       "invert": {
         "plugin_name": "Invert Timeline",
         "plugin_description": "Inverts a timeline by calculating 1-y. If the original timeline was greater than 1 or less than 0, the values are normalized to [0,1] beforehand.",
         "timeline_name": "Inverted Timeline"
+      },
+      "pitch_filter": {
+        "plugin_name": "Pitch Filter",
+        "plugin_description": "Post-processing of an Object Tracker run: tracks that stay mostly outside the pitch or a play area you set (spectators, coaches, substitutes) are marked as bystanders or removed. Best run before Team Assignment, which skips bystanders. Needs a computed calibration.",
+        "object_tracker_id": "Object Tracker run",
+        "object_tracker_id_hint": "The run with the player tracks to filter.",
+        "calibration_id": "Calibration",
+        "calibration_id_hint": "Projects the tracks' foot points onto the pitch.",
+        "play_area": "Play area",
+        "margin_m": "Margin (m)",
+        "margin_m_hint": "How far foot points may lie outside the boundary and still count as inside, e.g. at a throw-in.",
+        "min_outside_fraction": "Minimum share outside",
+        "min_outside_fraction_hint": "Share of its frames a track has to be outside to be filtered. A player who steps out briefly stays a player.",
+        "action": "Filtered tracks",
+        "action_hint": "Mark as bystanders (stay visible and correctable) or remove them.",
+        "action_bystander": "Mark as bystanders",
+        "action_remove": "Remove"
+      },
+      "restart_hint": "The new run replaces this one: once it is queued, the previous run is deleted together with its results and everything computed from them.",
+      "restart_hint_finished": "Replace deletes this run together with its results and everything computed from them; a new run keeps it.",
+      "restart_error": {
+        "run_finished": "A finished run can't be restarted. Start a new run with the changed settings instead.",
+        "run_has_dependents": "Other runs still being computed use this run's results. Wait for them or delete them first.",
+        "restart_needs_uploads": "This run was started with uploaded files. Start it again from its form with the files.",
+        "not_restartable": "This run's parameters were not recorded, so it can't be restarted.",
+        "plugin_unavailable": "This plugin can't run at the moment.",
+        "plugin_not_started": "The new run could not be started; the previous run is kept.",
+        "not_exist": "The run no longer exists.",
+        "validation_error": "Some parameters are invalid.",
+        "other": "The run could not be restarted ({type})."
       }
     },
     "shortcut": {
@@ -1236,12 +1278,6 @@
         "question": "Are you sure that you want to delete this timeline?"
       }
     },
-    "cluster_edit": {
-      "move_new": "Move to new cluster",
-      "move": "Move",
-      "new_cluster": "New cluster",
-      "move_existing": "Move to existing cluster"
-    },
     "status": {
       "title": "Status",
       "area": {
@@ -1282,6 +1318,37 @@
           "selected": "Selected plugin runs successfully deleted"
         },
         "confirm": "Delete plugin runs? This cannot be undone."
+      },
+      "run": {
+        "delete_confirm": "Delete this run and its results? Results computed from them are deleted too. This cannot be undone.",
+        "method": "Method",
+        "parameters": "Parameters",
+        "no_parameters": "No parameters were recorded for this run.",
+        "yes": "yes",
+        "no": "no",
+        "points": "{n} points ({space})",
+        "entries": "{n} entries",
+        "file": "File",
+        "parameters_more": "Show all {n} parameters",
+        "parameters_less": "Show fewer",
+        "result": {
+          "title": "Result",
+          "reprojection_error": "Error on the clicked points",
+          "position": "Camera position (x / y)",
+          "height": "Camera height",
+          "tilt": "Tilt below the horizon",
+          "heading": "Viewing direction",
+          "fov": "Horizontal field of view",
+          "markings": "Pitch markings used",
+          "dropped_markings": "Markings left out",
+          "line_rms": "Line RMS",
+          "arc_rms": "Arc RMS",
+          "pose_rmse": "Pose RMSE",
+          "valid_fraction": "Image covered by the lens model",
+          "none": "none",
+          "pose_hint": "Position in metres from the pitch corner the top view starts at (x along the length, y along the width); a camera in the stands lies outside the pitch, i.e. below 0 or beyond its size. Viewing direction 0° = along the length.",
+          "no_pose": "No camera pose: without a lens (profile or solved from the video) it can't be computed."
+        }
       }
     },
     "tutorial": {
@@ -1330,9 +1397,9 @@
         "name": "DLT+RANSAC",
         "description": "Create, edit and save calibration assets"
       },
-      "posdata_bytetrack": {
+      "posdata_object_tracker": {
         "name": "Position Data (Computer Vision)",
-        "description": "Generate position data using the ByteTrack plugin"
+        "description": "Generate position data using the Object Tracker plugin"
       },
       "posdata_manual": {
         "name": "Position Data (Manual)",
@@ -1381,6 +1448,11 @@
       "update": {
         "title": "Update Calibration Asset",
         "success": "Calibration Asset successfully updated"
+      },
+      "leave": {
+        "title": "Unsaved changes",
+        "text": "The calibration asset has changes that are not saved yet. Save them before leaving, or leave and drop them?",
+        "discard": "Leave without saving"
       },
       "delete": {
         "success": "Calibration Asset successfully deleted"
@@ -1436,11 +1508,12 @@
         "reid": "Select Re-Identification (optional)",
         "sport": "Select sport",
         "area_size": "Select area size",
-        "uploaded_position_data": "Select uploaded position data"
+        "uploaded_position_data": "Select uploaded position data",
+        "pitch_filter": "Select pitch filter (optional)"
       },
       "rename": {
         "title": "Rename Position Data",
-        "name": "Calibration Asset name",
+        "name": "Position data name",
         "success": "Position data successfully renamed"
       },
       "delete": {
@@ -1551,5 +1624,19 @@
   "loading_screen": "Loading ...",
   "progress": {
     "eta": "{time} left"
+  },
+  "play_area": {
+    "preset": "Play area",
+    "custom": "Custom area",
+    "space_pitch": "Pitch",
+    "space_video": "Video",
+    "clear": "Clear points",
+    "filtered": "Pitch Filter",
+    "hint_edit": "Click adds a point, drag moves it, right click removes it, in either view. At least {min} points; the area is their convex hull. Faint points were set in the other view.",
+    "video_warning": "In the video, only set points on the ground and click exactly where an object touches the ground (e.g. the base of a cone, not its tip): the calibration only maps the ground plane.",
+    "no_calibration": "Video preview only with a computed calibration.",
+    "projection_failed": "The area could not be projected through the calibration.",
+    "view_both": "Both",
+    "unmapped_points": "At least one video point can't be mapped onto the pitch (e.g. above the horizon); move or remove it."
   }
 }

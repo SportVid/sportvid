@@ -2,7 +2,6 @@ import os
 import json
 import math
 import logging
-from django.views import View
 from django.http import JsonResponse
 from django.conf import settings
 
@@ -23,8 +22,6 @@ _result_data_cache = {}
 
 
 class TrackingDataPosDataChunk(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """
     Serves position data in paginated chunks.
 

@@ -1,12 +1,10 @@
 import logging
-import json
 from django.contrib import auth
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import JsonResponse
-from django.views import View
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import ensure_csrf_cookie
 
@@ -43,8 +41,6 @@ def get_csrf_token(request):
 
 
 class UserGet(ApiView):
-    legacy_errors = False  # answered "not logged in" with 401 already
-
     def post(self, request):
         logger.debug(
             "user.is_authenticated=%s session_key=%s sessionid=%s",
@@ -169,7 +165,6 @@ def register(request):
     except ValidationError as e:
         return JsonResponse({"status": "error", "type": "weak_password", "message": " ".join(e.messages)})
 
-    # TODO: add email register here
     # New accounts wait for an admin to activate them (admin panel, "active" switch).
     user = auth.get_user_model().objects.create_user(username, email, password)
     user.is_active = False
@@ -180,7 +175,7 @@ def register(request):
 
 
 @require_http_methods(["POST"])
-@api_function(legacy_errors=False)  # answered "not logged in" with 401 already
+@api_function()
 def user_update(request):
     data = request.data
 
@@ -299,7 +294,7 @@ def user_update(request):
 
 
 @require_http_methods(["POST"])
-@api_function(legacy_errors=False)  # answered "not logged in" with 401 already
+@api_function()
 def user_delete(request):
     data = request.data
 

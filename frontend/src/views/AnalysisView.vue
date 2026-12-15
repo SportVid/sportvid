@@ -46,7 +46,7 @@
                 size="small"
                 prepend-icon="mdi-close"
                 class="calibration-close-btn"
-                @click="calibrationAssetStore.calibrationMode = false"
+                @click="calibrationAssetStore.requestLeave(exitCalibration)"
               >
                 {{ $t("button.exit") }}
               </v-btn>
@@ -129,7 +129,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { useVideoStore } from "@/stores/video";
 import { usePlayerStore } from "@/stores/player";
@@ -142,8 +142,6 @@ import { useTimelineSegmentStore } from "@/stores/timeline_segment";
 import { useTimelineSegmentAnnotationStore } from "@/stores/timeline_segment_annotation";
 import { useShortcutStore } from "@/stores/shortcut";
 import { useAnnotationShortcutStore } from "@/stores/annotation_shortcut";
-import { useClusterTimelineItemStore } from "@/stores/cluster_timeline_item";
-import { useShotStore } from "@/stores/shot";
 import { usePositionDataStore } from "@/stores/position_data";
 import { useVisualizationStore } from "@/stores/visualization";
 import { useEventsStore } from "@/stores/events";
@@ -153,14 +151,6 @@ import VideoPlayer from "@/components/analysis-view/cards/VideoPlayer.vue";
 import TabWindowCalibration from "@/components/calibration-asset/CalibrationAsset.vue";
 import ModalObjectOverlay from "@/components/calibration-asset/ModalObjectOverlay.vue";
 import DashboardGrid from "@/components/analysis-view/dashboard/DashboardGrid.vue";
-// import TranscriptOverview from "@/components/TranscriptOverview.vue";
-// import CurrentEntitiesOverView from "@/components/CurrentEntitiesOverView.vue";
-// import ModalTimelineSegmentAnnotate from "@/components/ModalTimelineSegmentAnnotate.vue";
-// import ShotsOverview from "@/components/ShotsOverview.vue";
-// import WordcloudCard from "@/components/WordcloudCard.vue";
-// import VisualizationMenu from "@/components/VisualizationMenu.vue";
-// import PersonGraph from "@/components/PersonGraph.vue";
-// import ClusterTimelineItemOverview from "@/components/ClusterTimelineItemOverview.vue";
 
 const route = useRoute();
 const { t } = useI18n();
@@ -175,8 +165,6 @@ const timelineSegmentStore = useTimelineSegmentStore();
 const timelineSegmentAnnotationStore = useTimelineSegmentAnnotationStore();
 const shortcutStore = useShortcutStore();
 const annotationShortcutStore = useAnnotationShortcutStore();
-const clusterTimelineItemStore = useClusterTimelineItemStore();
-const shotStore = useShotStore();
 const positionDataStore = usePositionDataStore();
 const visualizationStore = useVisualizationStore();
 const eventsStore = useEventsStore();
@@ -249,87 +237,13 @@ onMounted(async () => {
   try {
     await fetchData({ addResults: true });
     topViewStore.setSportFromVideo(playerStore.video?.sport);
-    // Re-fetch the previously selected position/KPI data after a reload (id is
-    // persisted in sessionStorage — see position_data.js). Deliberately not
-    // awaited: it re-runs the same chunked backend load a manual selection
-    // would, so it can take a while on a big dataset, and the KPI/Heatmap tabs
-    // already show their own progress spinner (posdataWorkerStore.isLoading)
-    // while it's in flight instead of blocking the rest of the page.
+    // Re-fetch the persisted position/KPI selection after a reload; not awaited (the tabs show their own spinner).
     positionDataStore.restoreFromCache();
   } catch (error) {
   } finally {
     isLoading.value = false;
   }
 });
-
-const shotsList = computed(() =>
-  shotStore.shotsList.map((e) => ({ text: e.name, value: e.index }))
-);
-const selectedShotsProxy = ref(null);
-const selectedShots = computed({
-  get() {
-    const selectedShots = shotStore.selectedShots;
-    return selectedShotsProxy === null ? selectedShots : selectedShotsProxy;
-  },
-  set(val) {
-    selectedShotsProxy = val;
-    shotStore.setSelectedShots({ shotTimeline: val });
-  },
-});
-
-const faceClusteringList = computed(() =>
-  clusterTimelineItemStore.faceClusteringList.map((e) => ({
-    text: e.name,
-    value: e.index,
-  }))
-);
-const faceClusters = computed(() => clusterTimelineItemStore.latestFaceClustering());
-const selectedFaceClusteringProxy = ref(null);
-const selectedFaceClustering = computed({
-  get() {
-    const selectedFaceClustering = clusterTimelineItemStore.selectedFaceClustering;
-    return selectedFaceClusteringProxy === null
-      ? selectedFaceClustering
-      : selectedFaceClusteringProxy;
-  },
-  set(val) {
-    selectedFaceClusteringProxy = val;
-    clusterTimelineItemStore.setSelectedFaceClustering({ pluginRunId: val });
-  },
-});
-
-const placeClusteringList = computed(() =>
-  clusterTimelineItemStore.placeClusteringList.map((e) => ({
-    text: e.name,
-    value: e.index,
-  }))
-);
-const placeClusters = computed(() => clusterTimelineItemStore.latestPlaceClustering());
-const selectedPlaceClusteringProxy = ref(null);
-const selectedPlaceClustering = computed({
-  get() {
-    const selectedPlaceClustering = clusterTimelineItemStore.selectedPlaceClustering;
-    return selectedPlaceClusteringProxy === null
-      ? selectedPlaceClustering
-      : selectedPlaceClusteringProxy;
-  },
-  set(val) {
-    selectedPlaceClusteringProxy = val;
-    clusterTimelineItemStore.setSelectedPlaceClustering({
-      pluginRunId: val,
-    });
-  },
-});
-
-// const selectedTimelineProxy = ref(null);
-// const selectedTimeline = computed({
-//   get() {
-//     return selectedTimelineProxy === null ? timelines.value[0] : selectedTimelineProxy;
-//   },
-//   set(val) {
-//     selectedTimelineProxy = val;
-//   },
-// });
 
 // Plugin run updates (status, progress, freshly loaded results) arrive over the live
 // event stream now -- see stores/event_stream.js and pluginRunStore.applyRunEvent.
@@ -340,117 +254,6 @@ const onAnnotateSegment = () => {
     annotationDialog.show = true;
   }
 };
-
-// const onKeyDown = (event) => {
-//   const lastSelectedTimeline = timelineStore.lastSelected;
-//   const lastSelectedTimelineSegment = timelineSegmentStore.lastSelected;
-
-//   if (!lastSelectedTimeline) {
-//     if (
-//       ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)
-//     ) {
-//       const selectedTimeline = timelineStore.getNext(null);
-//       if (selectedTimeline) {
-//         timelineStore.addToSelection(selectedTimeline.id);
-//         const timelineSegments = timelineSegmentStore.forTimeline(
-//           selectedTimeline.id
-//         );
-//         if (timelineSegments.length > 0) {
-//           const selectedTimelineSegment = timelineSegments[0];
-//           timelineSegmentStore.addToSelection(selectedTimelineSegment.id);
-//         }
-//       }
-//       return;
-//     }
-//   }
-
-//   if (event.key === "ArrowDown") {
-//     const nextTimeline = timelineStore.getNext(lastSelectedTimeline?.id);
-//     if (nextTimeline) {
-//       if (!event.ctrlKey) {
-//         timelineStore.clearSelection();
-//         timelineSegmentStore.clearSelection();
-//       }
-//       timelineStore.addToSelection(nextTimeline.id);
-//       const timelineSegments = timelineSegmentStore.forTimeline(
-//         nextTimeline.id
-//       );
-//       if (timelineSegments.length > 0) {
-//         timelineSegmentStore.addToSelection(timelineSegments[0].id);
-//       }
-//       event.preventDefault();
-//     }
-//   } else if (event.key === "ArrowUp") {
-//     const nextTimeline = timelineStore.getPrevious(lastSelectedTimeline?.id);
-//     if (nextTimeline) {
-//       if (!event.ctrlKey) {
-//         timelineStore.clearSelection();
-//         timelineSegmentStore.clearSelection();
-//       }
-//       timelineStore.addToSelection(nextTimeline.id);
-//       const timelineSegments = timelineSegmentStore.forTimeline(
-//         nextTimeline.id
-//       );
-//       if (timelineSegments.length > 0) {
-//         timelineSegmentStore.addToSelection(timelineSegments[0].id);
-//       }
-//       event.preventDefault();
-//     }
-//   } else if (event.key === "ArrowLeft") {
-//     if (lastSelectedTimelineSegment) {
-//       const nextTimelineSegment =
-//         timelineSegmentStore.getPreviousOnTimeline(
-//           lastSelectedTimelineSegment.id
-//         );
-//       if (nextTimelineSegment) {
-//         playerStore.setTargetTime(nextTimelineSegment.start);
-//         if (!event.ctrlKey) {
-//           timelineSegmentStore.clearSelection();
-//         }
-//         timelineSegmentStore.addToSelection(nextTimelineSegment.id);
-//         event.preventDefault();
-//       }
-//     }
-//   } else if (event.key === "ArrowRight") {
-//     if (lastSelectedTimelineSegment) {
-//       const nextTimelineSegment =
-//         timelineSegmentStore.getNextOnTimeline(lastSelectedTimelineSegment.id);
-//       if (nextTimelineSegment) {
-//         playerStore.setTargetTime(nextTimelineSegment.start);
-//         if (!event.ctrlKey) {
-//           timelineSegmentStore.clearSelection();
-//         }
-//         timelineSegmentStore.addToSelection(nextTimelineSegment.id);
-//         event.preventDefault();
-//       }
-//     }
-//   } else if (event.key === "Enter") {
-//     onAnnotateSegment();
-//     event.preventDefault();
-//   }
-
-//   const keys = [];
-//   if (event.ctrlKey) keys.push("ctrl");
-//   if (event.shiftKey) keys.push("shift");
-//   if (event.key.length === 1) keys.push(event.key.toLowerCase());
-
-//   const keysString = Keyboard.generateKeysString(keys);
-//   const shortcuts = shortcutStore.getByKeys(keysString);
-
-//   if (shortcuts.length > 0) {
-//     shortcuts.forEach((shortcut) => {
-//       const annotationShortcut = annotationShortcutStore.forShortcut(
-//         shortcut.id
-//       );
-//       if (annotationShortcut && lastSelectedTimelineSegment) {
-//         timelineSegmentStore.toggle({
-//           timelineSegmentId: lastSelectedTimelineSegment.id,
-//           annotationId: annotationShortcut.annotation_id,
-//         });
-//       }
-//     });
-//   }
-// };
 
 const showCalibrationAssetActionSnackbar = ref(false);
 const calibrationAssetActionMessage = ref("");
@@ -528,11 +331,11 @@ watch(
     if (del_all === true) {
       pluginRunActionMessage.value = t("modal.status.delete.success.all");
       resetPluginRunActionSnackbar();
-      positionDataStore.pluginRunDeleteAllSuccess = false;
+      pluginRunStore.pluginRunDeleteAllSuccess = false;
     } else if (del_selected === true) {
       pluginRunActionMessage.value = t("modal.status.delete.success.selected");
       resetPluginRunActionSnackbar();
-      positionDataStore.pluginRunDeleteSelectedSuccess = false;
+      pluginRunStore.pluginRunDeleteSelectedSuccess = false;
     }
   }
 );
@@ -661,11 +464,26 @@ function onEntryClick(event) {
   dashboardStore.toggleEditMode();
 }
 
+// Unsaved calibration edits: Exit, another page or another video ask first (dialog in
+// CalibrationAsset.vue). "Leave without saving" resets the editor and then repeats the navigation,
+// which passes this guard because nothing is edited any more.
+const router = useRouter();
+const exitCalibration = () => {
+  calibrationAssetStore.calibrationMode = false;
+};
+const guardCalibrationLeave = (to) => {
+  if (!calibrationAssetStore.needsLeaveConfirm()) return true;
+  calibrationAssetStore.pendingLeave = () => router.push(to.fullPath);
+  return false;
+};
+onBeforeRouteLeave(guardCalibrationLeave);
+onBeforeRouteUpdate(guardCalibrationLeave);
+
 onBeforeUnmount(() => {
   window.removeEventListener("pointermove", onEntryPointerMove);
   window.removeEventListener("pointerup", onEntryPointerUp);
   // Also clears the persisted tracker-run ids (bboxPluginRunId/bboxBallPluginRunId,
-  // teamClusteringRunId/reidRunId) — otherwise they'd survive into a different video's
+  // teamClusteringRunId/reidRunId/pitchFilterRunId) — otherwise they'd survive into a different video's
   // AnalysisView and restoreFromCache (position_data.js) could try to restore this video's
   // tracker run against that one.
   positionDataStore.resetPositionData();

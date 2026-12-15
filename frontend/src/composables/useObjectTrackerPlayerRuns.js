@@ -1,15 +1,11 @@
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import { usePlayerStore } from "@/stores/player";
 import { usePluginRunStore } from "@/stores/plugin_run";
 import { usePluginRunResultStore } from "@/stores/plugin_run_result";
 
-// Finished object_tracker (or legacy bytetrack) runs for the current video, restricted to
-// player-tracking runs -- i.e. excluding ball-only runs (result name "bboxes_ball", see
-// backend tasks/object_tracker.py). Shared by Parameters.vue's "select_object_tracker_run"
-// field (team_clustering/osnet_reid/kpi_computation's object_tracker_id pickers) and
-// ModalPositionDataCreate.vue's "reuse an existing player-tracking run" picker -- same check
-// as usePositionDataStatus.js's isBallTrackerRun, kept in sync manually since that composable
-// derives aggregate status rather than a concrete list of runs.
+// Finished player-tracking object_tracker runs of the current video, no "bboxes_ball" runs.
+// Same check as usePositionDataStatus.js's isBallTrackerRun; keep them in sync.
 const formatLocalDate = (dateString) => {
   if (!dateString) return "";
   let isoString = dateString.replace(" ", "T");
@@ -23,6 +19,7 @@ const formatLocalDate = (dateString) => {
 };
 
 export function useObjectTrackerPlayerRuns() {
+  const { t } = useI18n({ useScope: "global" });
   const playerStore = usePlayerStore();
   const pluginRunStore = usePluginRunStore();
   const pluginRunResultStore = usePluginRunResultStore();
@@ -33,10 +30,28 @@ export function useObjectTrackerPlayerRuns() {
   const objectTrackerPlayerRuns = computed(() => {
     return pluginRunStore
       .forVideo(playerStore.videoId)
-      .filter((e) => ["bytetrack", "object_tracker"].includes(e.type) && e.status === "DONE")
+      .filter((e) => e.type === "object_tracker" && e.status === "DONE")
       .map((e) => ({ id: e.id, name: formatLocalDate(e.date) }))
       .filter((e) => !isBallTrackerRun(e.id));
   });
 
-  return { objectTrackerPlayerRuns, formatLocalDate };
+  // Finished pitch_filter runs: tracklets in the object_tracker format (same track ids), so plugins reading an
+  // object_tracker_id (team_clustering, osnet_reid) can take them as input instead.
+  const pitchFilterRuns = computed(() =>
+    pluginRunStore
+      .forVideo(playerStore.videoId)
+      .filter((e) => e.type === "pitch_filter" && e.status === "DONE")
+      .map((e) => ({ id: e.id, name: `${formatLocalDate(e.date)} (${t("play_area.filtered")})` }))
+  );
+  const objectTrackerAndPitchFilterRuns = computed(() => [
+    ...objectTrackerPlayerRuns.value,
+    ...pitchFilterRuns.value,
+  ]);
+
+  return {
+    objectTrackerPlayerRuns,
+    pitchFilterRuns,
+    objectTrackerAndPitchFilterRuns,
+    formatLocalDate,
+  };
 }

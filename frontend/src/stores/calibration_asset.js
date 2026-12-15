@@ -1629,18 +1629,8 @@ export const useCalibrationAssetStore = defineStore(
     // ----------------------------------------------------------------------------------------
     // Annotated frames
     //
-    // The clicks are kept per annotated frame, not on the objects: { [frame key]: { [object id]:
-    // [{x, y, z}, ...] } }. The frame the player sits on is the one being edited (activeFrameKey);
-    // the objects' videoCoordsRel are only a view of it, so everything that draws them keeps
-    // working unchanged. Jumping to another frame therefore no longer overwrites anything -- it
-    // shows that frame's clicks, or an empty frame to annotate.
-    //
-    // The backend pools every frame's clicks into one homography fit (tasks/calibration_static_dlt.py),
-    // so the gain of annotating several frames is coverage: a marker hidden behind a player in one
-    // frame can be placed in another. It assumes the camera does not move between those frames.
-    //
-    // Frame keys are the player's time in whole milliseconds, as a string. UNKNOWN_FRAME holds the
-    // clicks of assets saved before the time was recorded -- there is no frame to jump back to.
+    // Clicks per annotated frame: { [frame key]: { [object id]: [{x, y, z}, ...] } }, key = player time in whole ms;
+    // UNKNOWN_FRAME for assets saved before times were recorded (docs/components/frontend/data-stores.md, Calibration frames).
     const UNKNOWN_FRAME = "unknown";
     const frameKey = (time) =>
       time === null || time === undefined ? UNKNOWN_FRAME : String(Math.round(time));
@@ -1736,6 +1726,50 @@ export const useCalibrationAssetStore = defineStore(
     const MIN_PLACED_OBJECTS = 6;
     const allAssetObjectsValid = computed(() => placedObjectCount.value >= MIN_PLACED_OBJECTS);
 
+    // How well the clicks so far can pin down a calibration, graded like a password-strength meter by the
+    // backend (utils/annotation_quality.py): {level 0-4, label, max_level, measures, next, hints}. Follows
+    // unsaved edits: per object its first point on every frame, as the DLT fits it.
+    const annotationQuality = ref(null);
+    let annotationQualityTimer = null;
+    let annotationQualityRequest = 0;
+    const updateAnnotationQuality = () => {
+      clearTimeout(annotationQualityTimer);
+      annotationQualityTimer = setTimeout(async () => {
+        const request = ++annotationQualityRequest;
+        const clicks = {};
+        Object.values(frameAnnotations.value).forEach((objects) =>
+          Object.entries(objects).forEach(([id, points]) => {
+            const first = Array.isArray(points) && points[0];
+            if (first && first.x !== null && first.y !== null) {
+              const key = String(id);
+              if (!clicks[key]) clicks[key] = [];
+              clicks[key].push({ x: first.x, y: first.y });
+            }
+          })
+        );
+        const points = calibrationAssetObjects.value
+          .filter((o) => clicks[String(o.id)])
+          .map((o) => ({ name: o.name, pitch: o.compAreaCoordsRel, video: clicks[String(o.id)] }));
+        try {
+          const res = await axios.post(`${config.API_LOCATION}/calibration_assets/annotation_quality`, {
+            video_id: playerStore.videoId,
+            sport: calibrationSport.value,
+            object_type: calibrationAssetType.value,
+            points,
+          });
+          if (request !== annotationQualityRequest) return; // a newer request is underway
+          if (res.data.status === "ok") annotationQuality.value = res.data.quality;
+        } catch (error) {
+          console.error("Failed to grade the annotation:", error);
+        }
+      }, 300);
+    };
+    watch(
+      [frameAnnotations, () => calibrationAssetObjects.value.map((o) => [o.id, o.compAreaCoordsRel])],
+      updateAnnotationQuality,
+      { deep: true, immediate: true }
+    );
+
     const isAddingCustomMarker = ref(false);
 
     const isAnyReferenceObjectActive = computed(() =>
@@ -1792,6 +1826,7 @@ export const useCalibrationAssetStore = defineStore(
         }
 
         isAddingCustomMarker.value = false;
+        isAssetEdited.value = true;
       }
     };
     const deleteCustomMarker = (id) => {
@@ -1804,6 +1839,7 @@ export const useCalibrationAssetStore = defineStore(
         if (Object.keys(rest).length) frames[key] = rest;
       });
       frameAnnotations.value = frames;
+      isAssetEdited.value = true;
     };
     const placeCustomMarkerByCoords = (relX, relY) => {
       const lastObject = calibrationAssetObjects.value[calibrationAssetObjects.value.length - 1];
@@ -1811,6 +1847,7 @@ export const useCalibrationAssetStore = defineStore(
         lastObject.compAreaCoordsRel = [{ x: relX, y: relY, z: 0 }];
       }
       isAddingCustomMarker.value = false;
+      isAssetEdited.value = true;
     };
     // Takes the object's click off the frame on screen; its clicks on other frames stay.
     const unmapObject = (id) => {
@@ -1861,6 +1898,8 @@ export const useCalibrationAssetStore = defineStore(
     const calibrationAssetSaveSuccess = ref(false);
     const calibrationAssetUpdateSuccess = ref(false);
     const calibrationAssetDeleteSuccess = ref(false);
+    // Always starts from the empty template: unsaved work only outlives a reload of the tab (the
+    // sessionStorage copy below), never a new asset or another video.
     const createCalibrationAsset = ({ sport, objectType }) => {
       calibrationAssetType.value = objectType;
       topViewStore.onSportChange(sport);
@@ -1871,6 +1910,7 @@ export const useCalibrationAssetStore = defineStore(
 
       calibrationAssetId.value = null;
       calibrationMatrixPersisted.value = [];
+      isAssetEdited.value = false;
     };
     const loadCalibrationAssetsList = async () => {
       try {
@@ -1879,11 +1919,22 @@ export const useCalibrationAssetStore = defineStore(
           params.video_id = playerStore.videoId;
         }
         const res = await axios.get(`${config.API_LOCATION}/calibration_assets/list`, { params });
-        if (res.data.status === "ok") {
-          calibrationAssetsList.value = res.data.entries;
-        }
+        calibrationAssetsList.value = res.data.entries;
       } catch (error) {
         console.error("Failed to list calibration assets:", error);
+      }
+    };
+    // The calibration assets of any video, returned rather than stored: the gallery's camera & lens dialog asks for
+    // a video that isn't open, and must not replace the analysis view's list. [] on failure.
+    const fetchCalibrationAssetsForVideo = async (videoId) => {
+      try {
+        const res = await axios.get(`${config.API_LOCATION}/calibration_assets/list`, {
+          params: { video_id: videoId },
+        });
+        return res.data.entries;
+      } catch (error) {
+        console.error("Failed to list calibration assets:", error);
+        return [];
       }
     };
     // Picks which of an asset's calibrations is applied. Every run over an asset keeps its own
@@ -1895,10 +1946,6 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.post(`${config.API_LOCATION}/calibration/activate`, {
           id: calibrationId,
         });
-        if (res.data.status !== "ok") {
-          console.error("Failed to activate the calibration:", res.data);
-          return false;
-        }
         const entry = res.data.entry;
         calibrationAssetsList.value = Object.values(calibrationAssetsList.value).map((asset) =>
           asset.id === entry.id ? entry : asset
@@ -1970,6 +2017,7 @@ export const useCalibrationAssetStore = defineStore(
 
         calibrationAssetId.value = id;
         calibrationMatrixPersisted.value = [];
+        isAssetEdited.value = false;
       }
     };
     const saveCalibrationAsset = async (name, sport, objectType) => {
@@ -1985,11 +2033,11 @@ export const useCalibrationAssetStore = defineStore(
 
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/create`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetSaveSuccess.value = true;
-          isAssetEdited.value = false;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetSaveSuccess.value = true;
+        isAssetEdited.value = false;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to create the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
@@ -2007,11 +2055,11 @@ export const useCalibrationAssetStore = defineStore(
       };
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/update`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetUpdateSuccess.value = true;
-          isAssetEdited.value = false;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetUpdateSuccess.value = true;
+        isAssetEdited.value = false;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to update the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
@@ -2022,13 +2070,37 @@ export const useCalibrationAssetStore = defineStore(
       const params = { id };
       try {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/delete`, params);
-        if (res.data.status === "ok") {
-          calibrationAssetDeleteSuccess.value = true;
-          loadCalibrationAssetsList();
-        }
+        calibrationAssetDeleteSuccess.value = true;
+        loadCalibrationAssetsList();
+      } catch (error) {
+        console.error("Failed to delete the calibration asset:", error);
       } finally {
         isLoading.value = false;
       }
+    };
+
+    // Leaving the editor with unsaved edits (Exit, another page or video) asks first. Whoever leaves
+    // calls requestLeave with what leaving means; with unsaved edits it is parked in pendingLeave,
+    // which opens the confirm dialog in CalibrationAsset.vue, else it runs at once.
+    const pendingLeave = ref(null);
+    const needsLeaveConfirm = () => calibrationMode.value && isAssetEdited.value;
+    const requestLeave = (leave) => {
+      if (needsLeaveConfirm()) {
+        pendingLeave.value = leave;
+        return false;
+      }
+      leave();
+      return true;
+    };
+    // "Leave without saving": the unsaved work is dropped, then the parked leave runs.
+    const confirmLeave = () => {
+      const leave = pendingLeave.value;
+      pendingLeave.value = null;
+      resetCalibrationAsset();
+      leave?.();
+    };
+    const cancelLeave = () => {
+      pendingLeave.value = null;
     };
 
     const resetCalibrationAsset = () => {
@@ -2079,28 +2151,36 @@ export const useCalibrationAssetStore = defineStore(
     // mapped) per point. direction: "video_to_pitch" or "pitch_to_video". Sent in chunks that keep each request
     // body (~45 bytes per point, < 1 MB per chunk) well under Django's 2.5 MB upload limit.
     const PROJECT_CHUNK_POINTS = 20000;
-    const projectPoints = async (points, direction = "video_to_pitch") => {
-      if (!calibrationAssetId.value || !points.length) return points.map(() => null);
+    // `assetId`: another asset than the loaded one (the pitch filter's play area editor projects through the
+    // asset picked in its dialog).
+    const projectPoints = async (
+      points,
+      direction = "video_to_pitch",
+      assetId = calibrationAssetId.value
+    ) => {
+      if (!assetId || !points.length) return points.map(() => null);
       const projected = [];
       for (let start = 0; start < points.length; start += PROJECT_CHUNK_POINTS) {
         const res = await axios.post(`${config.API_LOCATION}/calibration_assets/project`, {
-          id: calibrationAssetId.value,
+          id: assetId,
           points: points.slice(start, start + PROJECT_CHUNK_POINTS),
           direction,
         });
-        if (res.data.status !== "ok") {
-          throw new Error(`calibration_assets/project: ${res.data.type ?? res.data.status}`);
-        }
         projected.push(...res.data.points);
       }
       return projected;
     };
 
-    // The pitch lines projected into the video, and each calibration object's pitch position projected next to
-    // where it was clicked: lines and markers that sit on the painted ones show a good calibration.
-    // On by default -- in calibration mode the projected markings are the main feedback on
-    // whether a calibration is any good, so they are shown unless switched off. Entering
-    // calibration mode turns them back on, leaving it hides them (see AnalysisView).
+    // The active calibration's camera pose (position, height, tilt, heading, field of view), mirrored onto the
+    // asset; null without a lens. Shown by ModalCameraView.vue.
+    const cameraPose = computed(() => {
+      const asset = Object.values(calibrationAssetsList.value).find(
+        (item) => item.id === calibrationAssetId.value
+      );
+      return asset?.camera_pose ?? null;
+    });
+
+    // Projected pitch lines and markers, the main feedback on calibration quality; on whenever calibration mode is entered.
     const showPitchOverlay = ref(true);
     const togglePitchOverlay = () => {
       showPitchOverlay.value = !showPitchOverlay.value;
@@ -2116,7 +2196,7 @@ export const useCalibrationAssetStore = defineStore(
         const res = await axios.get(`${config.API_LOCATION}/calibration_assets/overlay`, {
           params: { id: calibrationAssetId.value },
         });
-        if (res.data.status === "ok" && key === calibrationKey.value) {
+        if (key === calibrationKey.value) {
           calibrationOverlay.value = { markings: res.data.markings, objects: res.data.objects };
         }
       } catch (error) {
@@ -2191,6 +2271,7 @@ export const useCalibrationAssetStore = defineStore(
       toggleVideoAsset,
       hoveredVideoObject,
       calibrationAssetsList,
+      fetchCalibrationAssetsForVideo,
       calibrationAssetId,
       createCalibrationAsset,
       loadCalibrationAsset,
@@ -2207,6 +2288,7 @@ export const useCalibrationAssetStore = defineStore(
       calibrationKey,
       projectPoints,
       showPitchOverlay,
+      cameraPose,
       togglePitchOverlay,
       calibrationOverlay,
       pitchOverlay,
@@ -2214,13 +2296,21 @@ export const useCalibrationAssetStore = defineStore(
       calibrationMode,
       calibrationSport,
       resetCalibrationAsset,
+      pendingLeave,
+      needsLeaveConfirm,
+      requestLeave,
+      confirmLeave,
+      cancelLeave,
       calibrationAssetSaveSuccess,
       calibrationAssetUpdateSuccess,
       calibrationAssetDeleteSuccess,
       annotatedFrames,
+      // returned so the persist plugin keeps it over a reload (it only stores what the store returns)
+      frameAnnotations,
       activeFrameKey,
       placedPointCount,
       placedObjectCount,
+      annotationQuality,
       minPlacedObjects: MIN_PLACED_OBJECTS,
       goToFrame,
       deleteFrame,
@@ -2241,6 +2331,7 @@ export const useCalibrationAssetStore = defineStore(
         "calibrationMatrixPersisted",
         "calibrationAssetId",
         "showPitchOverlay",
+        "isAssetEdited",
       ],
       storage: sessionStorage,
     },

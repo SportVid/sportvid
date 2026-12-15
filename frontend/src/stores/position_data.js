@@ -1,7 +1,7 @@
 import { ref, computed } from "vue";
 import { defineStore } from "pinia";
 import { throttle } from "lodash";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 import { usePlayerStore } from "@/stores/player";
 import { useTopViewStore } from "./top_view";
@@ -11,6 +11,7 @@ import { useVisualizationStore } from "@/stores/visualization";
 import { usePosdataWorkerStore } from "@/stores/posdata_worker";
 import { isInSportZone } from "@/plugins/sport_zones";
 import { useUploadTracker } from "@/composables/useUploadTracker";
+import { useErrorStore } from "@/stores/error";
 
 function isInSportZoneUtil(z, x, y) {
   return isInSportZone(z.sportKey, z.zoneId, x, y, z.half);
@@ -27,12 +28,7 @@ export const usePositionDataStore = defineStore(
 
     const positionDataList = ref([]);
     const positionDataId = ref(null);
-    // Which source ModalPositionDataSelect.vue's confirmSelection last picked —
-    // 'manual' | 'bytetrack' | 'object_tracker' | null (nothing chosen yet).
-    // Persisted (see this store's `persist` option) so restoreFromCache knows
-    // which of the two restore paths below to take after a reload; it's the
-    // only thing here that isn't itself a positionDataId, hence living in
-    // this store rather than bboxesStore/calibrationAssetStore.
+    // Source last confirmed in ModalPositionDataSelect ('manual' | 'object_tracker' | null); persisted for restoreFromCache.
     const positionDataMode = ref(null);
     const isRestoringPosData = ref(false);
 
@@ -58,9 +54,7 @@ export const usePositionDataStore = defineStore(
       try {
         const params = { video_id: playerStore.videoId };
         const res = await axios.get(`${config.API_LOCATION}/tracking_data/list`, { params });
-        if (res.data.status === "ok") {
-          positionDataList.value = res.data.entries;
-        }
+        positionDataList.value = res.data.entries;
       } catch (error) {
         console.error("Failed to list tracking data:", error);
       }
@@ -124,17 +118,16 @@ export const usePositionDataStore = defineStore(
         formData.append("team_id_ref", params.teamIdRef ?? "");
         formData.append("fps", params.fps);
 
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/upload`, formData, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/upload`, formData, {
           headers: { "Content-Type": "multipart/form-data" },
           onUploadProgress: onUploadProgressTracked,
         });
 
-        if (res.data.status === "ok") {
-          positionDataUploadSuccess.value = true;
-          await loadPositionDataList();
-        }
+        positionDataUploadSuccess.value = true;
+        await loadPositionDataList();
       } catch (error) {
         console.error("Failed to upload position data:", error);
+        useErrorStore().setError("tracking_data_upload", errorBody(error).type);
       } finally {
         finishUploadTracking();
       }
@@ -143,40 +136,34 @@ export const usePositionDataStore = defineStore(
     const renamePositionData = async (id, newName) => {
       if (!id || !newName) return;
       try {
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/rename`, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/rename`, {
           id,
           name: newName,
         });
-        if (res.data.status === "ok") {
-          positionDataRenameSuccess.value = true;
-          await loadPositionDataList();
-        }
+        positionDataRenameSuccess.value = true;
+        await loadPositionDataList();
       } catch (error) {
         console.error("Failed to rename position data:", error);
-      } finally {
       }
     };
 
     const deletePositionData = async (id) => {
       if (!id) return;
       try {
-        const res = await axios.post(`${config.API_LOCATION}/tracking_data/delete`, {
+        await axios.post(`${config.API_LOCATION}/tracking_data/delete`, {
           id,
         });
-        if (res.data.status === "ok") {
-          positionDataDeleteSuccess.value = true;
-          await loadPositionDataList();
-          if (
-            positionDataId.value &&
-            !positionDataList.value.find((d) => d.id === positionDataId.value)
-          ) {
-            positionDataId.value = null;
-            topViewStore.setPositionData(null, {});
-          }
+        positionDataDeleteSuccess.value = true;
+        await loadPositionDataList();
+        if (
+          positionDataId.value &&
+          !positionDataList.value.find((d) => d.id === positionDataId.value)
+        ) {
+          positionDataId.value = null;
+          topViewStore.setPositionData(null, {});
         }
       } catch (error) {
         console.error("Failed to delete position data:", error);
-      } finally {
       }
     };
 
@@ -332,34 +319,18 @@ export const usePositionDataStore = defineStore(
       await visualizationStore.loadKpiData(id);
     }
 
-    // Mirrors ModalPositionDataSelect.vue's confirmSelection for the
-    // bytetrack/object_tracker branch, using the plugin run ids persisted on
-    // bboxesStore/topViewStore (see their `persist` options) instead of
-    // whatever the modal's own v-models held — those aren't persisted, the
-    // modal isn't even open across a reload. Deliberately does not touch
-    // selectedTimeRange (unlike confirmSelection): that's already persisted
-    // with whatever range was selected last, and re-deriving "full match"
-    // here would silently discard it on every reload.
+    // The tracker branch of confirmSelection after a reload, from the persisted run ids; keeps the persisted selectedTimeRange.
     async function _restoreTracker() {
       const trackerPluginId = bboxesStore.bboxPluginRunId;
       const calibrationAssetId = calibrationAssetStore.calibrationAssetId;
       if (!trackerPluginId || !calibrationAssetId) return;
 
-      // Snapshot before the reload below -- transformBBoxToPositionDataTopView treats any
-      // full (re)load of the tracker run as fresh and resets both of these to null (it can't
-      // tell "just restoring after a browser refresh" apart from "a genuinely new tracker run
-      // was picked"), so reading topViewStore.teamClusteringRunId/reidRunId *after* that call
-      // would always see null and skip redoing the merges below.
+      // Snapshot first: the reload below resets teamClusteringRunId / reidRunId / pitchFilterRunId.
       const teamClusteringRunId = topViewStore.teamClusteringRunId;
       const reidRunId = topViewStore.reidRunId;
+      const pitchFilterRunId = topViewStore.pitchFilterRunId;
 
-      // calibrationAssetsList (unlike positionDataList) isn't fetched anywhere
-      // by the time AnalysisView.vue calls restoreFromCache on mount — normally
-      // ModalPositionDataSelect.vue's own mount populates it well before the
-      // user can click confirm, but that modal never opens on a reload.
-      // transformBBoxToPositionDataTopView -> loadCalibrationAsset does a
-      // synchronous .find() on it, so without this it throws on the still-
-      // default `{}`.
+      // calibrationAssetsList isn't fetched yet after a reload, and loadCalibrationAsset needs it.
       await calibrationAssetStore.loadCalibrationAssetsList();
       await topViewStore.transformBBoxToPositionDataTopView(calibrationAssetId, trackerPluginId);
       if (bboxesStore.bboxBallPluginRunId) {
@@ -368,6 +339,9 @@ export const usePositionDataStore = defineStore(
       if (teamClusteringRunId) {
         await topViewStore.mergeTeamAssignment(teamClusteringRunId);
       }
+      if (pitchFilterRunId) {
+        await topViewStore.mergePitchFilter(pitchFilterRunId);
+      }
       if (reidRunId) {
         await topViewStore.mergeReid(reidRunId);
       }
@@ -375,12 +349,8 @@ export const usePositionDataStore = defineStore(
     }
 
     /**
-     * Clears the currently selected/loaded position data and everything derived from it -- the
-     * topView pitch data, the bbox overlay + tracker-run ids, KPI data -- without touching
-     * anything else (calibration mode, pitch grid/zones, event data stay as they are, unlike a
-     * full AnalysisView unmount). Used by the "Position data" menu on TopView/VideoPlayer/
-     * Heatmap/KPI cards so their empty state (PositionDataMenu) comes back and the user can
-     * create/upload/select something new right there, without navigating back to VideoView.
+     * Clears the selected position data and everything derived from it (top view, bbox overlay, KPIs) so the cards show
+     * PositionDataMenu again; calibration, pitch and event data stay.
      */
     function resetPositionData() {
       positionDataId.value = null;
@@ -394,16 +364,11 @@ export const usePositionDataStore = defineStore(
       bboxesStore.bboxBallPluginRunId = null;
       topViewStore.teamClusteringRunId = null;
       topViewStore.reidRunId = null;
+      topViewStore.pitchFilterRunId = null;
       visualizationStore.resetKpiData();
     }
 
-    /**
-     * Restore whichever position-data source was active before a reload,
-     * using positionDataMode plus the source-specific ids persisted on this
-     * store / bboxesStore / calibrationAssetStore / topViewStore (see each
-     * store's `persist` option) — a reload never re-fetches everything, just
-     * the one previously-selected dataset.
-     */
+    /** Restores the position-data source active before a reload, from positionDataMode and the persisted ids. */
     async function restoreFromCache() {
       if (!positionDataMode.value) return;
       if (topViewStore.sortedFrameKeys.length > 0) return;

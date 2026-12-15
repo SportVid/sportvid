@@ -46,14 +46,14 @@ export const useShortcutStore = defineStore('shortcut', () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/shortcut/create`, params);
-      if (res.data.status === "ok") {
-        const shortcut = res.data.entry;
-        // shortcut/create returns the existing shortcut for known keys
-        if (!(shortcut.id in shortcuts.value)) shortcutList.value.push(shortcut.id);
-        shortcuts.value[shortcut.id] = shortcut;
-        updateKeyStore();
-        return res.data.entry.id;
-      }
+      const shortcut = res.data.entry;
+      // shortcut/create returns the existing shortcut for known keys
+      if (!(shortcut.id in shortcuts.value)) shortcutList.value.push(shortcut.id);
+      shortcuts.value[shortcut.id] = shortcut;
+      updateKeyStore();
+      return res.data.entry.id;
+    } catch (error) {
+      console.error("Failed to create shortcut:", error);
     } finally {
       isLoading.value = false;
     }
@@ -77,9 +77,9 @@ export const useShortcutStore = defineStore('shortcut', () => {
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/shortcut/list`, { params });
-      if (res.data.status === "ok") {
-        replaceAll(res.data.entries);
-      }
+      replaceAll(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list shortcuts:", error);
     } finally {
       isLoading.value = false;
     }

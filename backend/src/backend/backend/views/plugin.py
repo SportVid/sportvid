@@ -1,22 +1,18 @@
 from django.core.exceptions import ObjectDoesNotExist
 import logging
-from django.views import View
-from django.http import HttpResponse, JsonResponse
-from django.conf import settings
+from django.http import JsonResponse
 
 from backend.models import Video, PluginRun
 from backend.permissions import readable
 from backend.plugin_catalogue import available_plugins
 from backend.plugin_manager import PluginManager
-from backend.utils.api import ApiView
+from backend.utils.api import ApiView, query_flag
 
 
 logger = logging.getLogger(__name__)
 
 
 class PluginAvailable(ApiView):
-    legacy_errors = False  # already answered errors with error status codes
-
     """Backend plugins whose Ray plugins are all deployed.
 
     plugins is null when the analyser cannot be asked; clients then offer everything.
@@ -37,7 +33,7 @@ class PluginList(ApiView):
             else:
                 analyses = readable(PluginRun, request.user)
 
-            add_results = request.GET.get("add_results")
+            add_results = query_flag(request, "add_results")
             if add_results:
                 entries = []
                 for x in analyses:

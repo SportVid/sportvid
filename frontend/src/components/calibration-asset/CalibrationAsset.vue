@@ -503,7 +503,8 @@
       <v-menu location="top center">
         <template #activator="{ props }">
           <v-btn v-bind="props" size="small" data-tour="calibration-asset-btn">
-            {{ $t("calibration_asset.title") }}
+            <!-- "*": unsaved edits, here as well as on Save/Update, so it shows without opening the menu -->
+            {{ $t("calibration_asset.title") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
           </v-btn>
         </template>
 
@@ -520,7 +521,7 @@
             @click="showModalCalibrationAssetSave = true"
           >
             <v-list-item-title>
-              {{ $t("calibration_asset.save") }}
+              {{ $t("calibration_asset.save") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
             </v-list-item-title>
           </v-list-item>
 
@@ -530,7 +531,7 @@
             @click="showModalCalibrationAssetUpdate = true"
           >
             <v-list-item-title>
-              {{ $t("calibration_asset.update") }}
+              {{ $t("calibration_asset.update") }}{{ calibrationAssetStore.isAssetEdited ? " *" : "" }}
             </v-list-item-title>
           </v-list-item>
           <v-list-item class="menu-item" @click="showModalCalibrationAssetSelect = true">
@@ -556,6 +557,7 @@
         v-if="showModalCalibrationAssetUpdate"
         v-model="showModalCalibrationAssetUpdate"
       />
+      <ModalCalibrationAssetLeave @save="openSaveModal" />
 
       <v-menu v-model="showMarkerTypeMenu" location="top" :close-on-content-click="false">
         <template #activator="{ props }">
@@ -694,6 +696,20 @@
         </v-list>
       </v-menu>
 
+      <!-- Where the camera stands and what it sees, in a view of its own: only shown with a camera
+           pose, i.e. once a calibration with a lens has run for the selected asset -->
+      <v-btn
+        v-if="calibrationAssetStore.cameraPose"
+        size="small"
+        prepend-icon="mdi-cctv"
+        @click="showModalCameraView = true"
+      >
+        {{ $t("calibration_asset.camera_view.button") }}
+      </v-btn>
+      <ModalCameraView v-if="showModalCameraView" v-model="showModalCameraView" />
+
+      <AnnotationQualityMeter />
+
       <div v-if="calibrationAssetStore.isAddingCustomMarker" class="custom-marker-coords-overlay">
         <div class="text-caption coords-live">
           X:&nbsp;<template v-if="overlayHoverPos"
@@ -745,10 +761,13 @@ import { useCalibrationAssetStore } from "@/stores/calibration_asset";
 import { useVideoStore } from "@/stores/video";
 import { usePlayerStore } from "@/stores/player";
 import CalibrationAssetMenu from "@/components/calibration-asset/CalibrationAssetMenu.vue";
+import AnnotationQualityMeter from "@/components/calibration-asset/AnnotationQualityMeter.vue";
 import ModalCalibrationAssetCreate from "@/components/calibration-asset/ModalCalibrationAssetCreate.vue";
 import ModalCalibrationAssetSave from "@/components/calibration-asset/ModalCalibrationAssetSave.vue";
 import ModalCalibrationAssetSelect from "@/components/calibration-asset/ModalCalibrationAssetSelect.vue";
 import ModalCalibrationAssetUpdate from "@/components/calibration-asset/ModalCalibrationAssetUpdate.vue";
+import ModalCameraView from "@/components/calibration-asset/ModalCameraView.vue";
+import ModalCalibrationAssetLeave from "@/components/calibration-asset/ModalCalibrationAssetLeave.vue";
 
 const topViewStore = useTopViewStore();
 const calibrationAssetStore = useCalibrationAssetStore();
@@ -840,6 +859,12 @@ const showModalCalibrationAssetCreate = ref(false);
 const showModalCalibrationAssetSave = ref(false);
 const showModalCalibrationAssetSelect = ref(false);
 const showModalCalibrationAssetUpdate = ref(false);
+const showModalCameraView = ref(false);
+// "Save" in the leave dialog: Update for a saved asset, Save for a new one, as in the asset menu
+const openSaveModal = () => {
+  if (calibrationAssetStore.calibrationAssetId) showModalCalibrationAssetUpdate.value = true;
+  else showModalCalibrationAssetSave.value = true;
+};
 
 const toSvgX = (relX) =>
   relX * (topViewStore.topViewSize.width * topViewStore.currentSport.areas.full.widthRel) +

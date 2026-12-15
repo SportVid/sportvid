@@ -38,10 +38,10 @@ export const useAnnotationCategoryStore = defineStore('annotationCategory', () =
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/annotation/category/create`, params);
-      if (res.data.status === 'ok') {
-        addToStore([res.data.entry]);
-        return res.data.entry.id;
-      }
+      addToStore([res.data.entry]);
+      return res.data.entry.id;
+    } catch (error) {
+      console.error('Failed to create annotation category:', error);
     } finally {
       isLoading.value = false;
     }
@@ -67,9 +67,9 @@ export const useAnnotationCategoryStore = defineStore('annotationCategory', () =
 
     try {
       const res = await axios.get(`${config.API_LOCATION}/annotation/category/list`, { params });
-      if (res.data.status === 'ok') {
-        updateStore(res.data.entries);
-      }
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error('Failed to list annotation categories:', error);
     } finally {
       isLoading.value = false;
     }

@@ -76,11 +76,11 @@ export const useTimelineSegmentAnnotationStore = defineStore("timelineSegmentAnn
         params
       );
 
-      if (res.data.status === "ok") {
-        addToStore([res.data.entry]);
-        timelineSegmentStore.addAnnotation([{ timelineSegmentId, entry: res.data.entry }]);
-        return res.data.entry.id;
-      }
+      addToStore([res.data.entry]);
+      timelineSegmentStore.addAnnotation([{ timelineSegmentId, entry: res.data.entry }]);
+      return res.data.entry.id;
+    } catch (error) {
+      console.error("Failed to create the segment annotation:", error);
     } finally {
       isLoading.value = false;
     }
@@ -100,10 +100,10 @@ export const useTimelineSegmentAnnotationStore = defineStore("timelineSegmentAnn
         params
       );
 
-      if (res.data.status === "ok") {
-        deleteFromStore([id]);
-        timelineSegmentStore.deleteAnnotation([id]);
-      }
+      deleteFromStore([id]);
+      timelineSegmentStore.deleteAnnotation([id]);
+    } catch (error) {
+      console.error("Failed to delete the segment annotation:", error);
     } finally {
       isLoading.value = false;
     }
@@ -134,9 +134,9 @@ export const useTimelineSegmentAnnotationStore = defineStore("timelineSegmentAnn
         params,
       });
 
-      if (res.data.status === "ok") {
-        updateStore(res.data.entries);
-      }
+      updateStore(res.data.entries);
+    } catch (error) {
+      console.error("Failed to list segment annotations:", error);
     } finally {
       isLoading.value = false;
     }

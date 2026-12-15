@@ -27,7 +27,7 @@ class DltCalibrationStatic(
     AnalyserPlugin,
     config=default_config,
     parameters=default_parameters,
-    version="0.1",
+    version="0.2",
     requires=requires,
     provides=provides,
 ):
@@ -75,12 +75,6 @@ class DltCalibrationStatic(
             axis=0,
         ) # (N, 2)
         
-        # TODO: colinear/degenerate point correspondences
-        #   1) points tightly clustered
-        #   2) near-colinear / line-like distribution
-        #   3) convex hull area too small -> points nearly colinear
-        #   4) too many points in a narrow strip 
-    
         # https://docs.opencv.org/4.11.0/d9/d0c/group__calib3d.html#ga4abc2ece9fab9398f2e560d53c8c9780
         homography_matrix, _ = cv2.findHomography(
             src_points, 
@@ -96,12 +90,16 @@ class DltCalibrationStatic(
             logging.error("No homography matrix could be computed from the provided correspondences.")
             raise ValueError("Homography estimation failed")
 
-        # 2) Check if homography is close to identity (calibration probably failed)
+        # 2) a singular homography (e.g. 3 of 4 points on one pitch line) has no inverse: pitch -> video would fail
+        if not np.all(np.isfinite(homography_matrix)) or abs(np.linalg.det(homography_matrix)) < 1e-12:
+            logging.error("Homography matrix is singular: the points are degenerate (e.g. three on one line).")
+            raise ValueError("Homography estimation failed (singular: degenerate points)")
+
+        # 3) Check if homography is close to identity (calibration probably failed)
         if np.allclose(homography_matrix, np.eye(3), atol=0.1):
             logging.error("Homography matrix is too close to identity. Estimation is probably incorrect.")
             raise ValueError("Homography estimation is probably incorrect (close to identity)")
 
-        # TODO: add information if returned homography matrix is valid or not (if checks failed -> it is bad and shouldn't be used for projection)
         with data_manager.create_data("ScalarData") as output_data:
             output_data.y = homography_matrix.tolist()
             output_data.name = "homography_matrix"

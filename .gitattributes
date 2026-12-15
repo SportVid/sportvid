@@ -1,0 +1,24 @@
+# Line endings: LF in the repository and in every checkout, whatever the OS or core.autocrlf.
+# Mixed CRLF/LF made whole files conflict on merges (a file converted on one branch differs on
+# every line from the other).
+* text=auto eol=lf
+
+# Binary files: never converted, never diffed as text.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.mp4  binary
+*.pt   binary
+*.pth  binary
+*.onnx binary
+*.pdf  binary
+*.woff binary
+*.woff2 binary
+*.ttf  binary
+
+# Kept byte for byte as committed: vendored code (stays comparable with upstream) and the bitmap
+# font description, read as it is.
+inference_ray/third_party/** -text
+frontend/src/assets/arial.fnt -text

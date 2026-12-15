@@ -50,12 +50,10 @@ export const useAnnotationShortcutStore = defineStore("annotationShortcut", () =
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/annotation/shortcut/update`, params);
-      if (res.data.status === "ok") {
-        replaceAll(res.data.annotation_shortcuts);
+      replaceAll(res.data.annotation_shortcuts);
 
-        const shortcutStore = useShortcutStore();
-        shortcutStore.replaceAll(res.data.shortcuts);
-      }
+      const shortcutStore = useShortcutStore();
+      shortcutStore.replaceAll(res.data.shortcuts);
     } catch (error) {
       console.error("Error updating annotation shortcuts:", error);
     } finally {
@@ -85,9 +83,7 @@ export const useAnnotationShortcutStore = defineStore("annotationShortcut", () =
       const res = await axios.get(`${config.API_LOCATION}/annotation/shortcut/list`, {
         params,
       });
-      if (res.data.status === "ok") {
-        replaceAll(res.data.entries);
-      }
+      replaceAll(res.data.entries);
     } catch (error) {
       console.error("Error fetching annotation shortcuts:", error);
     } finally {

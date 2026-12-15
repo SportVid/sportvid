@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import { ref, shallowRef, computed } from "vue";
 import { useTopViewStore } from "@/stores/top_view";
 import { usePlayerStore } from "@/stores/player";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 
 export const useVisualizationStore = defineStore(
@@ -68,18 +68,7 @@ export const useVisualizationStore = defineStore(
     const kpiDataLoaded = ref(false);
     const isLoadingKpi = ref(false);
 
-    // Settings the user picks from the collapsible toolbar buttons on the KPI
-    // and Heatmap analysis tabs (TabWindowKPI.vue / TabWindowHeatmap.vue) —
-    // everything there except the one-shot "save/download" actions. Persisted
-    // (see below) so they survive a page reload for the rest of the session.
-    //
-    // Note: the pitch's area size (e.g. "full" vs a cropped half) is *not*
-    // here despite being one of these toolbar settings — it stays local to
-    // topViewStore (currentAreaSize, persisted there) since it's set together
-    // with currentSport.areaImage/widthRel/heightRel in the same
-    // onSportChange() call; splitting it out into this store required a
-    // circular import between the two stores that caused the pitch image and
-    // the actual selected area to desync after a reload.
+    // KPI / Heatmap toolbar settings, persisted for the session; the pitch area size lives in topViewStore.
     const kpiGroupMode = ref("player"); // 'player' | 'team'
     // null = not yet initialized; TabWindowKPI seeds this with the
     // sport-appropriate "all zones" default on first use.
@@ -91,7 +80,8 @@ export const useVisualizationStore = defineStore(
     // null = not yet initialized; TabWindowKPI seeds this with "everyone
     // selected" on first use, same as its previous non-persisted default.
     const kpiSelectedPlayerIds = ref(null);
-    const heatmapDisplayMode = ref("heatmap"); // 'heatmap' | 'movement'
+    const heatmapDisplayMode = ref("heatmap"); // 'heatmap' | 'movement' | 'average'
+    const averagePositionShowSpread = ref(true); // 'average' mode: 1-SD ellipse per player
     const heatmapSelectedPlayerIds = ref([]);
 
     const loadKpiData = async (trackingDataId) => {
@@ -116,13 +106,6 @@ export const useVisualizationStore = defineStore(
             },
           });
 
-          if (res.data.status === "error" && res.data.type === "not_found") {
-            // No KPI data for this tracking_data_id
-            return;
-          }
-
-          if (res.data.status !== "ok") throw new Error("KPI chunk load failed");
-
           Object.assign(allFrames, res.data.frames);
           total = res.data.total;
           if (res.data.meta_data) metaData = res.data.meta_data;
@@ -138,7 +121,8 @@ export const useVisualizationStore = defineStore(
         kpiMetaTeamIds.value = metaData?.team_ids ?? {};
         kpiDataLoaded.value = true;
       } catch (err) {
-        console.error("loadKpiData failed:", err);
+        // not_found: no KPI data for this tracking_data_id
+        if (errorBody(err).type !== "not_found") console.error("loadKpiData failed:", err);
       } finally {
         isLoadingKpi.value = false;
       }
@@ -175,6 +159,7 @@ export const useVisualizationStore = defineStore(
       kpiVelocityUnit,
       kpiSelectedPlayerIds,
       heatmapDisplayMode,
+      averagePositionShowSpread,
       heatmapSelectedPlayerIds,
       resetKpiData,
     };
@@ -191,6 +176,7 @@ export const useVisualizationStore = defineStore(
         "kpiVelocityUnit",
         "kpiSelectedPlayerIds",
         "heatmapDisplayMode",
+        "averagePositionShowSpread",
         "heatmapSelectedPlayerIds",
       ],
       storage: sessionStorage,

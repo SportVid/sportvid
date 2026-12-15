@@ -1,10 +1,5 @@
-"""Offline refinement of a finished player-track state (``Tracker.finalize``). Both work on top of any player tracker and are configured in its parameters
-(``gta_link`` / ``interpolation``, each with ``enabled``).
-
-- ``GTALink``: GTA-Link (Sun et al., ACCV-W 2024, MIT, vendored in ``third_party/gta_link``) splits tracklets whose
-  appearance clusters into several identities and connects tracklets of the same identity.
-- ``Interpolation``: linear interpolation of short gaps, re-implementing the behaviour of Deep-EIoU's
-  ``tools/sport_interpolation.py`` (that repository has no license, so none of its code is used).
+"""Offline refinement of a finished player-track state (``Tracker.finalize``): GTA-Link and gap interpolation.
+The interpolation re-implements Deep-EIoU's behaviour without its (unlicensed) code. See docs/components/inference/tracking.md (Refinement).
 """
 
 import logging
@@ -44,14 +39,10 @@ def _frames_from_tracks(tracks: Dict[int, List], num_frames: int, scores=None) -
 
 class GTALink:
     """Embeds every output box while its frame is in memory (``observe``), then splits and connects the
-    tracklets over the whole clip (``refine``), as GTA-Link's ``generate_tracklets.py`` + ``refine_tracklets.py``.
-
-    The boxes come from the tracker state instead of a MOT file; output IDs are renumbered 1..N in
-    sorted order and every score is 1 (upstream's ``save_results``); upstream always runs the connect step.
-    """
+    tracklets over the whole clip (``refine``). Differences from upstream: docs/components/inference/tracking.md (Refinement)."""
 
     DEFAULTS = {'use_split': True, 'min_len': 100, 'eps': 0.6, 'min_samples': 10, 'max_k': 3,
-                'use_connect': True, 'spatial_factor': 1.0, 'merge_dist_thres': 0.4}
+                'spatial_factor': 1.0, 'merge_dist_thres': 0.4}
 
     def __init__(self, cfg: Dict[str, Any], device: str):
         from .appearance import ReIDEncoder
@@ -59,14 +50,38 @@ class GTALink:
         model_path = cfg.pop('model_path')
         model_name = cfg.pop('model_name', 'osnet_ain_x1_0')
         amp = cfg.pop('amp', False)
+        self.model_name = model_name
+        self.cut, self.relink = self._parse_cut_relink(cfg.pop('cut', None), cfg.pop('relink', None),
+                                                       cfg.get('merge_dist_thres', self.DEFAULTS['merge_dist_thres']))
+        self._n_pieces = 0
         self.encoder = ReIDEncoder(model_path, device, model_name=model_name, amp=amp)
         self.cfg = SimpleNamespace(**{**self.DEFAULTS, **cfg})
-        if not (self.cfg.use_split or self.cfg.use_connect):
-            raise ValueError("gta_link: use_split and use_connect are both false; upstream requires at least one.")
         self.reset()
+
+    @staticmethod
+    def _parse_cut_relink(cut_cfg, relink_cfg, thres: float):
+        """``cut``: {enabled, iou, min_frames, near_iou, min_absent} (``crossings.cut``; near_iou None = overlap
+        rule only). ``relink``: {enabled, ``RelinkCfg`` fields}; its appearance threshold is ``merge_dist_thres``.
+        Returns (cut kwargs or None, RelinkCfg or None)."""
+        from .relink import RelinkCfg
+        cut = dict(cut_cfg or {})
+        cut = ({'thr': float(cut.get('iou', 0.3)), 'min_frames': int(cut.get('min_frames', 10)),
+                'near': None if cut.get('near_iou') is None else float(cut['near_iou']),
+                'min_absent': int(cut.get('min_absent', 1))} if cut.pop('enabled', False) else None)
+        rl = dict(relink_cfg or {})
+        if not rl.pop('enabled', False):
+            return cut, None
+        if 'thres' in rl:
+            raise ValueError("gta_link.relink: the appearance threshold is gta_link.merge_dist_thres, not relink.thres")
+        return cut, RelinkCfg(thres=float(thres), **rl)
 
     def reset(self):
         self.features = {}  # (frame, track_id) -> L2-normalised embedding
+        self.output_features = {}  # output track id -> embeddings of its boxes, after refine
+
+    def embeddings(self) -> Optional[Tuple[str, Dict[int, List[np.ndarray]]]]:
+        """(model name, {output track id: embeddings of its boxes}) after refine, else None."""
+        return (self.model_name, self.output_features) if self.output_features else None
 
     def observe(self, frame_idx: int, track_results: Dict[str, Any], frame_rgb: np.ndarray):
         from .appearance import to_xyxy
@@ -108,20 +123,49 @@ class GTALink:
             tracklets = rt.split_tracklets(tracklets, eps=c.eps, max_k=c.max_k,
                                            min_samples=c.min_samples, len_thres=c.min_len)
         n_split = len(tracklets)
-        dist = rt.get_distance_matrix(tracklets)
-        merged = rt.merge_tracklets(tracklets, {}, dist, seq_name='sportvid', max_x_range=max_x_range,
-                                    max_y_range=max_y_range, merge_dist_thres=c.merge_dist_thres)
-        logger.info("[gta_link] tracklets: %d in, %d after split, %d after connect.", n_in, n_split, len(merged))
-
-        out = {i + 1: list(zip(merged[tid].times, merged[tid].bboxes)) for i, tid in enumerate(sorted(merged))}
+        feats = defaultdict(list)
+        out = self.connect(tracklets, len(state), max_x_range, max_y_range, feats)
+        logger.info("[gta_link] tracklets: %d in, %d after split, %s%d after %s.", n_in, n_split,
+                    f"{self._n_pieces} after the crossing cut, " if self.cut else "", len(out),
+                    "re-linking" if self.relink else "connect")
+        self.output_features, self.features = dict(feats), {}
         return _frames_from_tracks(out, len(state))
+
+    def connect(self, tracklets: Dict[int, Any], num_frames: int, max_x_range, max_y_range,
+                feats: Optional[Dict[int, List]] = None) -> Dict[int, List]:
+        """The split tracklets -> {track id (from 1): [(frame, tlwh), ...]}:
+        the optional crossing cut, then GTA-Link's connect step or the re-linker; ``feats`` receives the output
+        boxes' embeddings per track id."""
+        from .crossings import build_pieces, cut
+        from .relink import relink
+
+        if self.cut:
+            src = _frames_from_tracks({tid: list(zip(t.times, t.bboxes)) for tid, t in tracklets.items()}, num_frames)
+            feat = {(f, tid): x for tid, t in tracklets.items() for f, x in zip(t.times, t.features)}
+            pieces, self._n_pieces = cut(src, **self.cut)
+            tracklets = build_pieces(src, pieces, feat)
+        if self.relink:
+            out, members = relink(tracklets, self.relink, members=True)
+            if feats is not None:
+                for gid, pieces in members.items():
+                    for p in pieces:
+                        feats[gid].extend(tracklets[p].features)
+            return out
+        from gta_link import refine_tracklets as rt  # imports torch; the re-link path above does not need it
+        merged = rt.merge_tracklets(tracklets, {}, rt.get_distance_matrix(tracklets), seq_name='sportvid',
+                                    max_x_range=max_x_range, max_y_range=max_y_range,
+                                    merge_dist_thres=self.cfg.merge_dist_thres)
+        if feats is not None:
+            for i, tid in enumerate(sorted(merged)):
+                feats[i + 1].extend(merged[tid].features)
+        return {i + 1: list(zip(merged[tid].times, merged[tid].bboxes)) for i, tid in enumerate(sorted(merged))}
 
 
 class Interpolation:
     """Fills gaps shorter than ``n_dti`` frames in tracks with more than ``n_min`` boxes by linear interpolation of
-    the tlwh box, unless the box centre moves more than ``distance_thres`` px across the gap. A (frame, id) pair
-    that occurs more than once is dropped first (all its boxes). Existing boxes keep their score, interpolated
-    ones get 1 (Deep-EIoU's script writes -1 for every box)."""
+    the tlwh box, unless the box centre moves more than ``distance_thres`` px across the gap. 
+    A (frame, id) pair that occurs more than once is dropped first (all its boxes). 
+    Existing boxes keep their score, interpolated ones get 1 (Deep-EIoU's script writes -1 for every box)."""
 
     def __init__(self, cfg: Dict[str, Any]):
         self.n_min = int(cfg.get('n_min', 5))

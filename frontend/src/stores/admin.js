@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
-import axios from "../plugins/axios";
+import axios, { errorBody } from "../plugins/axios";
 import config from "../../app.config";
 
 export const useAdminStore = defineStore("admin", () => {
@@ -19,14 +19,10 @@ export const useAdminStore = defineStore("admin", () => {
         withCredentials: true,
       });
 
-      if (res.data.status === "ok") {
-        users.value = res.data.data;
-      } else {
-        error.value = res.data.error || "Unknown error";
-      }
+      users.value = res.data.data;
     } catch (err) {
       console.error("Failed to fetch users:", err);
-      error.value = "network_error";
+      error.value = errorBody(err).type;
     } finally {
       isLoading.value = false;
     }
@@ -40,10 +36,11 @@ export const useAdminStore = defineStore("admin", () => {
     try {
       const res = await axios.post(`${config.API_LOCATION}/user/delete`, { params });
 
-      if (res.data.status === "ok") {
-        users.value = users.value.filter((u) => u.id !== params.id);
-      }
+      users.value = users.value.filter((u) => u.id !== params.id);
       return res.data;
+    } catch (error) {
+      console.error("Failed to delete user:", error);
+      return errorBody(error);
     } finally {
       isLoading.value = false;
     }
@@ -55,11 +52,12 @@ export const useAdminStore = defineStore("admin", () => {
 
     try {
       const res = await axios.post(`${config.API_LOCATION}/user/update`, { params });
-      if (res.data.status === "ok") {
-        const idx = users.value.findIndex((u) => u.id === params.id);
-        if (idx !== -1) users.value[idx] = res.data.data;
-      }
+      const idx = users.value.findIndex((u) => u.id === params.id);
+      if (idx !== -1) users.value[idx] = res.data.data;
       return res.data;
+    } catch (error) {
+      console.error("Failed to update user:", error);
+      return errorBody(error);
     } finally {
       isLoading.value = false;
     }

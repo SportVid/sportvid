@@ -1,28 +1,5 @@
-"""Lens helpers: Gyroflow lens profiles (OpenCV fisheye model, k1..k4) 
-and lenses self-calibrated from the pitch markings (angular polynomial).
-
-Everything here works on the relative video coordinates ([0, 1] x [0, 1]) used by
-calibration point correspondences and tracker outputs.
-
-A lens is stored as an intrinsics *snapshot* (a dict, ``CalibrationAssets.lens_intrinsics``) at the
-video resolution:
-
-* ``model``: ``"opencv_fisheye"`` or ``"angular"``;
-* ``width``, ``height``: the video resolution the matrices are in;
-* ``camera_matrix``: K of the distorted video frame, px;
-* ``camera_matrix_undistorted``: K of the ideal pinhole image the points are undistorted into, px
-  (optional, defaults to ``camera_matrix``). Undistorted points are returned relative to
-  ``width`` x ``height`` in that image, so they may lie outside [0, 1];
-* ``opencv_fisheye``: ``distortion_coeffs`` (k1..k4), ``theta_d = theta (1 + k1 theta^2 + ... + k4 theta^8)``;
-* ``content_rect_rel`` (optional): ``(x0, y0, w, h)`` of the frame region without black bars, relative to the
-  frame; the lens is only defined there;
-* ``angular``: ``undist_poly`` / ``dist_poly`` (descending coefficients, no constant term),
-  optionally ``valid_radius`` / ``max_ray_angle``, past which the polynomial isn't one-to-one;
-  ``r_u = tan(undist_poly(r_d))`` and its fitted inverse ``r_d = dist_poly(arctan(r_u))``, with radii
-  normalized by ``camera_matrix`` / ``camera_matrix_undistorted`` (sskit / SoccerNet SynLoc convention).
-
-``undistort_with_snapshot`` / ``distort_with_snapshot`` dispatch on ``model``. Points the model cannot
-map (rays at or beyond 90 deg, or past the radius where the polynomial folds back) come back as NaN.
+"""Lens helpers: Gyroflow lens profiles (OpenCV fisheye) and lenses self-calibrated from the pitch markings
+(angular polynomial), on relative video coordinates. The intrinsics snapshot format: docs/components/backend/calibration.md (Lens snapshot).
 """
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -59,7 +36,6 @@ ASPECT_ROW_EXTENSION = "row_extension"  # video is taller: rows beyond the calib
 MIN_CROP = 0.3
 MAX_CROP = 1.0
 
-# TODO: What about other camera/lens manufacturers? This is very specific to GoPro...
 # Gyroflow identifier suffixes (``...@50000-hsboost``) of GoPro stabilisation modes
 EIS_MODE_NAMES = {
     "no-eis": "no EIS",
@@ -113,15 +89,7 @@ def mode_intrinsics(
     height: int,
     crop: float = 1.0,
 ) -> np.ndarray:
-    """K of a recording mode at the video resolution, as Gyroflow models GoPro modes:
-
-    1. the video frame has the calibrated frame's pixel scale across the full width; a different
-       aspect ratio crops rows (wider video) or extends them beyond the calibrated frame (taller video,
-       the fisheye polynomial is extrapolated there);
-    2. an EIS crop is a zoom about the frame centre (f / crop).
-
-    The distortion coefficients are defined on the ray angle and stay unchanged.
-    """
+    """K of a recording mode at the video resolution, as Gyroflow models GoPro modes (docs/components/backend/calibration.md, Recording modes)."""
     if aspect_fit(calib_width, calib_height, width, height) is None:
         raise ValueError(f"Unknown resolution (profile {calib_width}x{calib_height}, video {width}x{height})")
     if not MIN_CROP <= crop <= MAX_CROP:
@@ -158,14 +126,8 @@ def _mode_suffix(identifier: str) -> str:
 
 
 def recording_modes(raw: Dict, width: int, height: int) -> List[Dict]:
-    """The EIS crops a video may have been recorded with under a Gyroflow profile, from its
-    ``compatible_settings``: ``{"crop", "label", "listed", "sizes"}`` per distinct crop.
-
-    ``listed``: the calibration or an entry of the video's aspect ratio has this crop; otherwise it is
-    borrowed from another aspect ratio, or from a digital-lens entry (e.g. GoPro HyperView, whose
-    stretch can't be modelled, but whose EIS crop is the same stabilisation). Crop 1.0 (as calibrated)
-    is always included.
-    """
+    """The EIS crops a video may have been recorded with under a Gyroflow profile, from its ``compatible_settings``:
+    ``{"crop", "label", "listed", "sizes"}`` per distinct crop (docs/components/backend/calibration.md, Recording modes)."""
     calib = raw.get("calib_dimension") or {}
     modes = {1.0: {"crop": 1.0, "label": "as calibrated", "listed": False, "sizes": set()}}
     if calib.get("w") and calib.get("h"):
@@ -211,13 +173,8 @@ def lens_intrinsics_snapshot(lens_profile, width: int, height: int, crop: float 
 
 
 def angular_snapshot(solver_result: Dict, width: int, height: int) -> Dict:
-    """Intrinsics snapshot of a lens self-calibrated by the ``calibration_lens_solve`` plugin, at the video resolution.
-
-    The solver works on the decoded frame's content region (no black bars) with pixel centres at integers and
-    centres its undistorted canvas on a larger image. Here both matrices are moved to whole-frame pixels with the
-    frame edge at 0 (as relative video coordinates times the resolution), and the undistorted image is centred on
-    the content centre, so undistorted relative coordinates stay close to the video frame.
-    """
+    """Intrinsics snapshot of a lens self-calibrated by ``calibration_lens_solve``, at the video resolution
+    (docs/components/backend/calibration.md, Lens snapshot)."""
     lens = solver_result["lens"]
     frame_w, frame_h = solver_result["frame_size"]
     x0, y0, content_w, content_h = lens["meta"].get("content_rect") or [0, 0, frame_w, frame_h]
@@ -274,6 +231,39 @@ def _monotonic_limit(values: np.ndarray, grid: np.ndarray) -> float:
     """First grid value after which ``values`` (sampled on ``grid``) stops increasing; else the grid's end."""
     bad = np.flatnonzero(np.diff(values) <= 0)
     return float(grid[bad[0]]) if bad.size else float(grid[-1])
+
+
+_R_SCAN = np.linspace(0.0, 4.0, 8001)  # normalised distorted radii scanned by ``_angular_range``
+
+
+def _angular_range(undist_poly: np.ndarray) -> Tuple[float, float]:
+    """``(r_max, theta_max)``: the distorted radius (normalised) up to which ``theta = undist_poly(r_d)`` keeps
+    increasing and stays below 90 deg, and the ray angle there. Past it the lens has no inverse."""
+    th = _polyval(undist_poly, _R_SCAN)
+    bad = np.flatnonzero(~np.isfinite(th[1:]) | (np.diff(th) <= 0) | (th[1:] >= np.pi / 2))
+    k = int(bad[0]) if bad.size else len(_R_SCAN) - 1
+    return float(_R_SCAN[k]), float(th[k])
+
+
+def _invert_angular(theta: np.ndarray, undist_poly: np.ndarray, r_max: float, r0: Optional[np.ndarray] = None,
+                    iterations: int = 60, tol: float = 1e-14) -> np.ndarray:
+    """``r_d`` in ``[0, r_max]`` with ``undist_poly(r_d) = theta``: safeguarded Newton (a step leaving the bracket
+    is replaced by bisection) from ``r0``. ``undist_poly`` increases on ``[0, r_max]``, so the root is unique."""
+    deriv = np.polyder(undist_poly)
+    lo, hi = np.zeros_like(theta), np.full_like(theta, r_max)
+    r = np.clip(np.nan_to_num(r0, nan=0.5 * r_max) if r0 is not None else 0.5 * hi, 0.0, r_max)
+    for _ in range(iterations):
+        f = _polyval(undist_poly, r) - theta
+        lo, hi = np.where(f < 0, r, lo), np.where(f > 0, r, hi)
+        df = _polyval(deriv, r)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            newton = r - f / df
+        r_new = np.where(np.isfinite(newton) & (newton > lo) & (newton < hi), newton, 0.5 * (lo + hi))
+        done = np.max(np.abs(r_new - r), initial=0.0) < tol
+        r = r_new
+        if done:
+            break
+    return r
 
 
 def _fisheye_theta_d(theta: np.ndarray, D: Sequence[float]) -> np.ndarray:
@@ -388,20 +378,27 @@ def distort_points_angular_rel(
     points_rel: Sequence[Sequence[float]],
     camera_matrix: Sequence[Sequence[float]],
     new_camera_matrix: Sequence[Sequence[float]],
-    dist_poly: Sequence[float],
+    undist_poly: Sequence[float],
     width: int,
     height: int,
     max_ray_angle: Optional[float] = None,
+    dist_poly: Optional[Sequence[float]] = None,
 ) -> np.ndarray:
-    """Inverse of ``undistort_points_angular_rel``: ``r_d = dist_poly(arctan(r_u))``."""
-    poly = np.asarray(dist_poly, dtype=np.float64)
+    """Exact inverse of ``undistort_points_angular_rel``: ``r_d`` solving ``undist_poly(r_d) = arctan(r_u)``
+    numerically. ``dist_poly``, the solver's sampled polynomial refit of the inverse, only seeds the iteration: on
+    its own it missed the lens by up to ~4 px, so pitch points drawn into the video landed off their clicks."""
+    poly = np.asarray(undist_poly, dtype=np.float64)
     n = _to_normalized(points_rel, np.asarray(new_camera_matrix, dtype=np.float64), width, height)
     r_u = np.hypot(n[:, 0], n[:, 1])
     theta = np.arctan(r_u)
-    theta_max = _monotonic_limit(_polyval(poly, _THETA), _THETA)
+    r_max, theta_max = _angular_range(poly)
     if max_ray_angle is not None:
         theta_max = min(theta_max, max_ray_angle)
-    return _from_normalized(_rescale(n, r_u, _polyval(poly, theta), theta < theta_max),
+    seed = _polyval(np.asarray(dist_poly, dtype=np.float64), theta) if dist_poly is not None else None
+    r_d = _invert_angular(theta, poly, r_max, r0=seed)
+    # r_d / r_u at the centre, where both vanish
+    r_d = np.where(r_u > 1e-12, r_d, r_u / (float(poly[-2]) or 1.0))
+    return _from_normalized(_rescale(n, r_u, r_d, theta < theta_max),
                             np.asarray(camera_matrix, dtype=np.float64), width, height)
 
 
@@ -442,8 +439,9 @@ def distort_with_snapshot(points_rel: Sequence[Sequence[float]], snapshot: Optio
         )
     if model == MODEL_ANGULAR:
         return distort_points_angular_rel(
-            points, snapshot["camera_matrix"], undistorted_camera_matrix(snapshot), snapshot["dist_poly"],
+            points, snapshot["camera_matrix"], undistorted_camera_matrix(snapshot), snapshot["undist_poly"],
             snapshot["width"], snapshot["height"], max_ray_angle=snapshot.get("max_ray_angle"),
+            dist_poly=snapshot.get("dist_poly"),
         )
     raise ValueError(f"Unknown lens model '{model}'")
 
