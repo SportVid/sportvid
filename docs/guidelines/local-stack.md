@@ -54,6 +54,7 @@ The app calls `/api` and `/thumbnails` same-origin everywhere (`frontend/app.con
 | What | Where | Notes |
 |---|---|---|
 | Ports, DB credentials, `DATA_PATH`, `ENVIRONMENT`, `VALKEY_PASSWD`, `DEV_ADMIN_*`, `PLUGIN_RUN_TIMEOUT` | `.env` (tracked) | `ENVIRONMENT=local` allows the dev defaults; anything else makes the backend refuse insecure settings. |
+| Parallel work: `CELERY_IO_CONCURRENCY` (plugin runs and other io tasks), `CELERY_GPU_CONCURRENCY` (HLS conversions), `ANALYSER_NUM_WORKER`, `ANALYSER_NUM_TRACKER_WORKER` | `.env` (tracked) | Compose defaults if unset: io 8 locally, 16 on dev, 24 on prod; gpu 4 locally and on dev, 8 on prod; analyser 4 workers, 0 reserved for `object_tracker`. The analyser logs its worker counts at startup. |
 | Django settings overrides | `config/backend.json` → Docker secret `/run/secrets/django_settings` | Mapped by `config_lut` in `sportvid/settings.py` ([add-setting.md](add-setting.md)). |
 | Analyser | `analyser/config.yml` | Cache and Ray address. |
 | Ray Serve applications | `inference_ray/deploy.yml` (CPU), `deploy.cuda.yml` (GPU) | Servers use `deploy.dev.yml`/`deploy.prod.yml`. |

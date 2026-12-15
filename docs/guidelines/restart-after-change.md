@@ -22,6 +22,7 @@ Use it when you changed code or config and need the running local stack to pick 
 | A frontend dependency | `docker compose exec frontend npm install <pkg>`, commit `package.json` + `package-lock.json` |
 | Frontend source | Nothing with `npm run serve`; otherwise `npm run build` |
 | A Dockerfile or compose file | `docker compose up -d --build --force-recreate <service>` |
+| A value in `.env` (or `/opt/deploy/.env.<env>`) | `docker compose up -d <service>`: it recreates the container; `restart` keeps the old environment |
 
 For a whole plugin (all layers), restart in this order: `inference_ray`, then `analyser`, then `backend celery-io celery-gpu`.
 

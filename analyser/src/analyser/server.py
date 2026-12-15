@@ -127,8 +127,8 @@ def run_plugin(args):
     plugin = (args.get("params") or {}).get("plugin")
     job_id = args.get("id")
     try:
-        plugin_manager = globals().get("plugin_manager")
-        data_manager = globals().get("data_manager")
+        plugin_manager = args["plugin_manager"]
+        data_manager = args["data_manager"]
         params = args.get("params")
         shared = args.get("shared")
         cancel_event = args.get("cancel_event")
@@ -250,31 +250,40 @@ def init_plugins(config):
     return data_dict
 
 
-def init_process(config):
-    globals().update(init_plugins(config))
-
-
 class Commune(analyser_pb2_grpc.AnalyserServicer):
+    """ 
+    Uses a ThreadPoolExecutor (TPE) to spawn worker threads that mostly wait for HTTP responses.
+    In CPython, only one thread can run Python bytecode at a time due to the Global Interpreter Lock (GIL).
+    Lock is released when a thread blocks on I/O: sockets, HTTP, gRPC, file reads, sleep or calls a C extension
+    that releases it explicitly (e.g., numPy or any other library that does heavy operations).
+    
+    The TPE uses N threads per process with shared memory.
+    The shared state is easy to manage, it uses: plain dicts, threading.Event/Lock, requests.Session objects.
+    
+    In `run_plugin()`, the worker thread:
+        1. loads the inputs from data_manager,
+        2. calls plugin_manager(...), which sends HTTP requests over requests.Session to Ray Serve (inference_ray), and
+        3. writes the result to the cache.
+    
+    The analyser does almost no CPU-heavy work.
+    The Plugin execution itself runs inside Ray Serve's own worker processes.
+    
+    """
+    
     def __init__(self, config):
         self.config = config
         worker_count = config.get("num_worker", 4)
         tracker_workers = config.get("num_tracker_worker", 0)
         if type(tracker_workers) is not int or not 0 <= tracker_workers < worker_count:
             raise ValueError("num_tracker_worker must be an integer from 0 to num_worker - 1")
+        logging.info("[Analyser] %d workers, %d of them reserved for object_tracker", worker_count, tracker_workers)
 
         self.managers = init_plugins(config)
-        self.process_pool = futures.ThreadPoolExecutor(
-            max_workers=worker_count - tracker_workers,
-            initializer=init_process,
-            initargs=(config,),
-        )
+        # Worker threads share self.managers: they are built once here, not per thread.
+        self.process_pool = futures.ThreadPoolExecutor(max_workers=worker_count - tracker_workers)
         self.tracker_pool = self.process_pool
         if tracker_workers:
-            self.tracker_pool = futures.ThreadPoolExecutor(
-                max_workers=tracker_workers,
-                initializer=init_process,
-                initargs=(config,),
-            )
+            self.tracker_pool = futures.ThreadPoolExecutor(max_workers=tracker_workers)
         self.shared_manager = mp.Manager()
         self.futures = []
 
@@ -357,6 +366,8 @@ class Commune(analyser_pb2_grpc.AnalyserServicer):
             self.cancel_events[job_id] = cancel_event
             self.sessions[job_id] = session_holder
         process_args["cancel_event"] = cancel_event
+        process_args["plugin_manager"] = self.managers["plugin_manager"]
+        process_args["data_manager"] = self.managers["data_manager"]
         process_args["session_holder"] = session_holder
 
         pool = self.process_pool
@@ -390,8 +401,8 @@ class Commune(analyser_pb2_grpc.AnalyserServicer):
             logging.info(f"[Analyser] job {job_id} cancelled before it started")
             return analyser_pb2.AbortPluginResponse(success=True)
 
-        # The Ray deployment stops the plugin at its next progress report once the job's cancel flag is set,
-        # and answers "cancelled"; that ends the worker's blocked call (docs/components/analyser.md, Cancellation).
+        # Ray deployment stops the plugin at its next progress report once the job's cancel flag is set,
+        # and answers "cancelled"; that ends the worker's blocked call (see `docs/components/analyser.md ).
         # Closing the session does not interrupt the request in flight (requests only closes idle connections).
         if not request_cancel(job_id):
             logging.warning("[Analyser] job %s: cancel flag not set, the Ray plugin runs to its end", job_id)
@@ -515,6 +526,26 @@ def read_config(path):
     return yaml.safe_load(expanded_cfg_str)
 
 
+WORKER_ENV = {"num_worker": "ANALYSER_NUM_WORKER", "num_tracker_worker": "ANALYSER_NUM_TRACKER_WORKER"}
+
+
+def apply_worker_env(config, environ=os.environ):
+    """Set num_worker / num_tracker_worker from ANALYSER_NUM_WORKER / ANALYSER_NUM_TRACKER_WORKER.
+
+    An unset or empty variable keeps the config file's value (or Commune's default: 4 and 0);
+    a value that is not an integer stops the analyser at startup.
+    """
+    for key, name in WORKER_ENV.items():
+        value = environ.get(name, "").strip()
+        if not value:
+            continue
+        try:
+            config[key] = int(value)
+        except ValueError:
+            raise ValueError(f"{name} must be an integer, got {value!r}") from None
+    return config
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="")
 
@@ -524,7 +555,7 @@ def parse_args():
     parser.add_argument(
         "--num-tracker-worker",
         type=int,
-        help="number of analyser workers reserved for object_tracker",
+        help="number of analyser workers reserved for object_tracker (overrides ANALYSER_NUM_TRACKER_WORKER)",
     )
     parser.add_argument("--port", type=int, help="port")
     parser.add_argument("--host", help="host")
@@ -563,6 +594,7 @@ def main():
     else:
         config = {}
 
+    apply_worker_env(config)
     if args.num_tracker_worker is not None:
         config["num_tracker_worker"] = args.num_tracker_worker
 

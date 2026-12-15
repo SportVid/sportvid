@@ -29,7 +29,19 @@ def applications(name):
 
 
 def dotenv():
-    return dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line and not line.startswith("#"))
+    """.env as Docker Compose reads it: " # ..." after an unquoted value is a comment, quotes are removed."""
+    values = {}
+    for line in (ROOT / ".env").read_text().splitlines():
+        if "=" not in line or line.lstrip().startswith("#"):
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if value[:1] in ("'", '"'):
+            value = value[1:value.index(value[0], 1)]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+        values[key.strip()] = value
+    return values
 
 
 RAY_CONFIGS = ["deploy.yml", "deploy.cuda.yml", "deploy.dev.yml", "deploy.prod.yml"]
@@ -168,3 +180,26 @@ def test_server_valkey_keeps_the_queue_across_restarts(env):
     assert command[command.index("--appendonly") + 1] == "yes"
     assert command[command.index("--dir") + 1] == "/data"
     assert "${DATA_PATH}/valkey:/data" in valkey["volumes"]
+
+
+@pytest.mark.parametrize("name", RAY_CONFIGS)
+def test_deployment_options_are_not_hidden_in_the_autoscaling_config(name):
+    """Ray Serve drops unknown autoscaling_config keys without a word: max_ongoing_requests there fell back to 5."""
+    from ray.serve.config import AutoscalingConfig
+
+    known = set(AutoscalingConfig.__fields__)
+    for app in ray_config(name)["applications"]:
+        for deployment in app["deployments"]:
+            unknown = set(deployment.get("autoscaling_config") or {}) - known
+            assert not unknown, f"{app['name']}: {sorted(unknown)} is no autoscaling_config option"
+
+
+SERVER_GPUS = {"deploy.dev.yml": 1, "deploy.prod.yml": 3}  # device_ids of inference_ray in docker-compose.<env>.yml
+
+
+@pytest.mark.parametrize("name", SERVER_GPUS)
+def test_object_tracker_replicas_fit_the_server_gpus(name):
+    """object_tracker gets the server's GPUs, one run per replica; a replica Ray cannot place stays pending."""
+    (deployment,) = next(app for app in ray_config(name)["applications"] if app["name"] == "object_tracker")["deployments"]
+    assert deployment["max_ongoing_requests"] == 1
+    assert deployment["ray_actor_options"]["num_gpus"] * deployment["autoscaling_config"]["max_replicas"] <= SERVER_GPUS[name]

@@ -12,8 +12,8 @@
     "logic": "3d93ab645e97ef996bf954443f6f032d70ffbf2e3e569309b752f4b7af1ed40f"
   },
   "calibration_lens_solve": {
-    "version": "0.4",
-    "logic": "a48e4778fb118493d7c90bb5572b41da718568189cfae5130050519b95df1081"
+    "version": "0.6",
+    "logic": "9a670fc916f071b8ddcdb61a790a49dcdc923bf56a6644a33ee06d08a6d9ad85"
   },
   "calibration_static_dlt": {
     "version": "0.2",

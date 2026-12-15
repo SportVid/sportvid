@@ -243,9 +243,6 @@ MEDIA_URL = "/media/"
 PUBLIC_BASE_URL = "http://localhost"
 THUMBNAIL_URL = None  # derived from PUBLIC_BASE_URL below unless the secret sets it
 
-# the last resolution will use for indexing
-IMAGE_RESOLUTIONS = [{"min_dim": 200, "suffix": "_m"}, {"min_dim": 1080, "suffix": ""}]
-
 config_lut = {
     "secret_key": "SECRET_KEY",
     "force_script_name": "FORCE_SCRIPT_NAME",
@@ -257,17 +254,10 @@ config_lut = {
     "media_root": "MEDIA_ROOT",
     "data_cache_root": "DATA_CACHE_ROOT",
     "data_output_path": "DATA_OUTPUT_PATH",
-    "upload_root": "UPLOAD_ROOT",
-    "upload_url": "UPLOAD_URL",
     "media_url": "MEDIA_URL",
-    "data_path": "DATA_PATH",
-    "indexer_path": "INDEXER_PATH",
     "thumbnail_url": "THUMBNAIL_URL",
     "grpc_host": "GRPC_HOST",
     "grpc_port": "GRPC_PORT",
-    "image_resolutions": "IMAGE_RESOLUTIONS",
-    "pipelines": "PIPELINES",
-    "annotation_max_length": "ANNOTATION_MAX_LENGTH",
     "public_base_url": "PUBLIC_BASE_URL",
 }
 
