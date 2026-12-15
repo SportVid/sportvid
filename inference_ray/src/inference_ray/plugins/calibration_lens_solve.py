@@ -45,7 +45,7 @@ class CalibrationLensSolve(
     AnalyserPlugin,
     config=default_config,
     parameters=default_parameters,
-    version="0.5",
+    version="0.6",
     requires=requires,
     provides=provides,
 ):

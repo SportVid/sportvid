@@ -1,5 +1,5 @@
 """Focal length and pose of a static camera from clicked pitch keypoints. See docs/components/inference/calibration.md (Pose)."""
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -50,27 +50,35 @@ def rms(x) -> float:
     return float(np.sqrt(np.mean(x ** 2))) if x.size else float("nan")
 
 
+def sqpnp_start(img, pit, pp, f: float) -> Optional[Tuple[np.ndarray, np.ndarray]]:
+    """``(R, C)`` of the SQPnP pose (the globally optimal algebraic pose) at focal length ``f``; None if it fails."""
+    if len(pit) < 3:
+        return None
+    try:
+        ok, rv, tv = cv2.solvePnP(np.c_[pit, np.zeros(len(pit))], np.asarray(img, dtype=np.float64),
+                                  intrinsics(f, pp), np.zeros(5), flags=cv2.SOLVEPNP_SQPNP)
+    except cv2.error:
+        return None
+    if not ok:
+        return None
+    R = cv2.Rodrigues(rv)[0]
+    return R, -R.T @ tv.ravel()
+
+
 def fit_multistart(img, pit, pp, R0, C0, f0: float) -> Optional[Dict]:
-    """``fit`` from each ``F_MULTI_START`` multiple of ``f0``; the lowest-cost physical solution (None if none).
-    Falls back to a perspective-n-point start per f only when no homography start gives a physical solution: a low
-    camera looking along the pitch gives a homography whose decomposition lands far from the true pose (inside the
-    goal area), and the fit cannot leave that basin."""
+    """``fit`` from each ``F_MULTI_START`` multiple of ``f0``, starting both from the homography decomposition
+    (``R0``, ``C0``) and from the SQPnP pose at that f; the lowest-cost physical solution (None if none). From the
+    decomposition alone, few clicks (4-6) often end in a physical but useless basin (f ~ 1e5 px, the camera
+    kilometres away), which a fallback that only runs when nothing is physical never sees."""
     fits = []
     for m in F_MULTI_START:
-        try:
-            fits.append(fit(img, pit, pp, R0, C0, f0 * m))
-        except ValueError:
-            pass
-    if not fits:
-        X = np.c_[pit, np.zeros(len(pit))]
-        for m in F_MULTI_START:
-            ok, rv, tv = cv2.solvePnP(X, np.asarray(img, dtype=np.float64), intrinsics(f0 * m, pp), None,
-                                      flags=cv2.SOLVEPNP_SQPNP)
-            if not ok:
-                continue
-            R1 = cv2.Rodrigues(rv)[0]
+        starts = [(R0, C0)]
+        pose = sqpnp_start(img, pit, pp, f0 * m)
+        if pose is not None:
+            starts.append(pose)
+        for R, C in starts:
             try:
-                fits.append(fit(img, pit, pp, R1, -R1.T @ tv.ravel(), f0 * m))
+                fits.append(fit(img, pit, pp, R, C, f0 * m))
             except ValueError:
                 pass
     return min(fits, key=lambda s: s["cost"]) if fits else None
