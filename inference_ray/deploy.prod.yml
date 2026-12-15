@@ -49,7 +49,7 @@ applications:
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
-          max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
+          max_replicas: 1 # not in the current pipeline; object_tracker takes the GPUs, so a replica only starts when a tracker slot is free
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
@@ -73,14 +73,14 @@ applications:
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
-          max_replicas: 8 # 8 x 0.25 GPU = 2 of the 3 GPUs; osnet_reid takes 0.4, so the GPU sum stays at most 3 (match ANALYSER_NUM_TRACKER_WORKER)
+          max_replicas: 12 # 12 x 0.25 GPU = all 3 GPUs (4 per GPU): tracking gets the whole server (match ANALYSER_NUM_TRACKER_WORKER)
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
         ray_actor_options:
-          num_cpus: 2.0
+          num_cpus: 1.0 # also OMP_NUM_THREADS; PyAV decoding has its own threads
           num_gpus: 0.25 # Ray places at most 4 replicas on one GPU
         runtime_env:
           env_vars:

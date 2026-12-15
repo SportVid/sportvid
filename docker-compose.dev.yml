@@ -355,7 +355,7 @@ services:
       sportvid.wsgi
       --capture-output
       --log-level ${LOG_LEVEL:-INFO}
-      --timeout ${GUNICORN_TIMEOUT:-1800}
+      --timeout ${GUNICORN_TIMEOUT:-120}
       --workers ${GUNICORN_WORKERS:-4}
       --worker-class gthread
       --threads ${GUNICORN_THREADS:-16}

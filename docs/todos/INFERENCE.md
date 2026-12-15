@@ -17,7 +17,7 @@ gRPC analyser (`analyser/`), Ray Serve plugins (`inference_ray/`) and the shared
 
 ## Ray Serve configuration and performance
 
-- [ ] **Check that uploads and plugin runs actually run in parallel.** In the last test nothing ran in parallel. Verify it in the Ray Serve dashboard. `max_ongoing_requests` sat inside `autoscaling_config`, where Ray drops it, so each replica took up to 5 requests; it is now a deployment option (2 per replica; prod `object_tracker` 1 per replica, up to 8 replicas), checked by `tests/config/test_deploy_files.py`.
+- [ ] **Check that uploads and plugin runs actually run in parallel.** In the last test nothing ran in parallel. Verify it in the Ray Serve dashboard. `max_ongoing_requests` sat inside `autoscaling_config`, where Ray drops it, so each replica took up to 5 requests; it is now a deployment option (2 per replica; `object_tracker` on the servers 1 per replica, up to 12 replicas on prod and 4 on dev), checked by `tests/config/test_deploy_files.py`.
   - [ ] Review and optimise the Ray Serve autoscaling configuration ([Autoscaling Guide](https://docs.ray.io/en/latest/serve/autoscaling-guide.html)).
 
 ## Detection and tracking (pipeline stage 3)

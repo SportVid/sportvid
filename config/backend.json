@@ -1,6 +1,7 @@
 {
     "debug": true,
     "secret_key": "default_secret",
+    "public_base_url": "http://localhost",
     "force_script_name": "/api",
     "allowed_hosts": ["localhost", "127.0.0.1", "backend"],
     "language_code": "en-us",
@@ -9,10 +10,6 @@
     "static_url": "/api/static/",
     "media_root": "/media/",
     "media_url": "/media/",
-    "upload_root": "/upload/",
-    "upload_url": "/upload/",
-    "indexer_path": "/indexer",
     "grpc_host": "analyser",
-    "grpc_port": 50051,
-    "annotation_max_length": 1000
+    "grpc_port": 50051
 }

@@ -194,11 +194,12 @@ def test_deployment_options_are_not_hidden_in_the_autoscaling_config(name):
             assert not unknown, f"{app['name']}: {sorted(unknown)} is no autoscaling_config option"
 
 
-def test_prod_gpu_reservations_fit_its_three_gpus():
-    """Replicas that Ray cannot place on a GPU stay pending, and their requests wait."""
-    total = sum(
-        (deployment.get("ray_actor_options") or {}).get("num_gpus", 0) * deployment["autoscaling_config"]["max_replicas"]
-        for app in ray_config("deploy.prod.yml")["applications"]
-        for deployment in app["deployments"]
-    )
-    assert total <= 3
+SERVER_GPUS = {"deploy.dev.yml": 1, "deploy.prod.yml": 3}  # device_ids of inference_ray in docker-compose.<env>.yml
+
+
+@pytest.mark.parametrize("name", SERVER_GPUS)
+def test_object_tracker_replicas_fit_the_server_gpus(name):
+    """object_tracker gets the server's GPUs, one run per replica; a replica Ray cannot place stays pending."""
+    (deployment,) = next(app for app in ray_config(name)["applications"] if app["name"] == "object_tracker")["deployments"]
+    assert deployment["max_ongoing_requests"] == 1
+    assert deployment["ray_actor_options"]["num_gpus"] * deployment["autoscaling_config"]["max_replicas"] <= SERVER_GPUS[name]
