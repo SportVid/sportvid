@@ -1,7 +1,8 @@
-# Prod server (sportvid.dshs-koeln.de), started by `manage.sh prod …` as compose project "prod".
-# Postgres and the nginx proxy run in the shared stack (docker-compose.db.yml, docker-compose.proxy.yml).
-# Configuration: /opt/deploy/.env.prod and the settings secret it names (SPORTVID_BACKEND_CONFIG).
-# Server-only additions (e.g. monitoring) are committed on deploy-prod, not here.
+# Compose cfg file for the dev server (dev.sportvid.dshs-koeln.de), 
+# started by `manage.sh dev ...` as compose-project "dev".
+# Postgres & nginx proxy run in the shared stack (docker-compose.db.yml, docker-compose.proxy.yml).
+# Configuration: .env.dev and the settings secret it names (SPORTVID_BACKEND_CONFIG).
+# Server-only additions (e.g. monitoring) are committed only to deploy-dev.
 
 x-logging: &logging
   driver: json-file
@@ -114,8 +115,7 @@ services:
     env_file:
       - /opt/deploy/.env.prod
     volumes:
-      # The Celery queue lives here. With the append-only file it survives `manage.sh … down`
-      # and a recreated container, so QUEUED plugin runs and conversions are not lost.
+      # Celery queue: data survives `manage.sh ... down` and a recreated container, so plugin runs and conversions with status `QUEUED` are not lost.
       - ${DATA_PATH}/valkey:/data
     command:
       - "/usr/local/bin/valkey-server"
@@ -134,7 +134,6 @@ services:
     ports:
       - ${VALKEY_INTERNAL_PORT}:${VALKEY_INTERNAL_PORT} # open on purpose, for debugging from outside
     healthcheck:
-      # $$ leaves the password to the container's environment instead of the compose file
       test: ["CMD-SHELL", "valkey-cli -p ${VALKEY_INTERNAL_PORT} -a \"$$VALKEY_PASSWD\" --no-auth-warning ping | grep PONG"]
       interval: 10s
       timeout: 5s
@@ -188,58 +187,8 @@ services:
       - "--hostname=io@%h"
       - "--queues=io"
       - "--pool=threads"
-      - "--concurrency=16"
+      - "--concurrency=${CELERY_IO_CONCURRENCY:-24}"
       - "--prefetch-multiplier=1"
-      - "--loglevel"
-      - "${LOG_LEVEL:-INFO}"
-    logging: *logging
-    networks:
-      - shared
-      - prod
-
-  # runs the scheduled tasks (CELERY_BEAT_SCHEDULE in settings.py); exactly one instance
-  celery-beat:
-    container_name: celery-beat_prod
-    user: "${UID:-1003}:${GID:-1003}"
-    image: sportvid-celery-io_prod:latest
-    build:
-      context: .
-      args:
-        - UID=${UID:-1003}
-        - GID=${GID:-1003}
-    env_file:
-      - /opt/deploy/.env.prod
-    secrets:
-      - django_settings
-    volumes:
-      - ${DATA_PATH}/media/:/media
-      - ${DATA_PATH}/predictions:/predictions
-      - ${DATA_PATH}/backend_cache:/cache
-      - ./inference_ray:/app/inference_ray
-      - ./analyser:/app/analyser
-      - ./packages:/app/packages
-      - ./backend/:/app/backend
-      - ./pyproject.toml:/app/pyproject.toml
-      - ./.python-version:/app/.python-version
-    depends_on:
-      # postgres runs in the shared stack, compose cannot wait for it here
-      valkey:
-        condition: service_started
-    tmpfs:
-      - /tmp
-      - /var
-    working_dir: /app/backend/src/backend/
-    command:
-      - "uv"
-      - "run"
-      - "--no-sync"
-      - "--package"
-      - "backend"
-      - "celery"
-      - "-A"
-      - "sportvid.celery:app"
-      - "beat"
-      - "--schedule=/tmp/celerybeat-schedule"
       - "--loglevel"
       - "${LOG_LEVEL:-INFO}"
     logging: *logging
@@ -301,8 +250,57 @@ services:
       - "--hostname=gpu@%h"
       - "--queues=gpu"
       - "--pool=threads"
-      - "--concurrency=8"
+      - "--concurrency=${CELERY_GPU_CONCURRENCY:-8}"
       - "--prefetch-multiplier=1"
+      - "--loglevel"
+      - "${LOG_LEVEL:-INFO}"
+    logging: *logging
+    networks:
+      - shared
+      - prod
+
+  celery-beat:
+    container_name: celery-beat_prod
+    user: "${UID:-1003}:${GID:-1003}"
+    image: sportvid-celery-io_prod:latest
+    build:
+      context: .
+      args:
+        - UID=${UID:-1003}
+        - GID=${GID:-1003}
+    env_file:
+      - /opt/deploy/.env.prod
+    secrets:
+      - django_settings
+    volumes:
+      - ${DATA_PATH}/media/:/media
+      - ${DATA_PATH}/predictions:/predictions
+      - ${DATA_PATH}/backend_cache:/cache
+      - ./inference_ray:/app/inference_ray
+      - ./analyser:/app/analyser
+      - ./packages:/app/packages
+      - ./backend/:/app/backend
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./.python-version:/app/.python-version
+    depends_on:
+      # postgres runs in the shared stack, compose cannot wait for it here
+      valkey:
+        condition: service_started
+    tmpfs:
+      - /tmp
+      - /var
+    working_dir: /app/backend/src/backend/
+    command:
+      - "uv"
+      - "run"
+      - "--no-sync"
+      - "--package"
+      - "backend"
+      - "celery"
+      - "-A"
+      - "sportvid.celery:app"
+      - "beat"
+      - "--schedule=/tmp/celerybeat-schedule"
       - "--loglevel"
       - "${LOG_LEVEL:-INFO}"
     logging: *logging

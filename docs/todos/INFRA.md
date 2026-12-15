@@ -40,9 +40,19 @@ df -h /var/lib/docker
 
 ### When the analyser worker settings are deployed
 
-Not committed yet. No migration; the defaults keep today's behaviour (4 workers, none reserved for `object_tracker`).
+Not committed yet. No migration. The analyser defaults keep today's behaviour (4 workers, none reserved for `object_tracker`); the Celery concurrency now comes from `CELERY_IO_CONCURRENCY` / `CELERY_GPU_CONCURRENCY`, and the compose defaults change two servers' values even without an env entry:
 
-- [ ] Optional: set `ANALYSER_NUM_WORKER` and `ANALYSER_NUM_TRACKER_WORKER` in `/opt/deploy/.env.<env>` and restart `analyser`. Size them to what Ray Serve can run at the same time on that server's GPUs; jobs over that number wait in Ray Serve, where `PLUGIN_RUN_TIMEOUT` already counts. Keep `ANALYSER_NUM_WORKER` at most the `celery-io` concurrency (16): each plugin run holds an io thread while it waits.
+| Server | `celery-io` | `celery-gpu` |
+|---|---|---|
+| prod | 16 → 24 | 8 (unchanged) |
+| dev | 16 (unchanged) | 8 → 4 |
+
+- [ ] Check that the `--concurrency=${CELERY_*_CONCURRENCY:-…}` lines survive the merge into `deploy-dev` and `deploy-prod` (server-only commits in the compose files).
+- [ ] After the deploy, recreate the workers (`up -d`, a restart does not reread the env file) and check the values: `docker inspect celery-io_<env> celery-gpu_<env> --format '{{.Args}}'`.
+- [ ] Prod: 24 `celery-io` threads plus gunicorn and the other workers, dev and prod together, must stay under the shared Postgres's `max_connections` (default 100; `SHOW max_connections;`).
+- [ ] Ray Serve (`inference_ray/deploy*.yml`): `max_ongoing_requests` sat inside `autoscaling_config`, where Ray 2.42 drops it silently, so every replica took up to 5 requests at once; it is now a deployment option (2 per replica, prod `object_tracker` 1). `downscale_to_zero_delay_s` does not exist in Ray 2.42 and was removed (it never applied; replicas go to zero after `downscale_delay_s`, 180 s). Prod `object_tracker`: up to 8 replicas at 0.25 GPU each (2 GPUs), was 2 at 0.2. Redeploy `inference_ray`, then check in the Ray dashboard (Serve › object_tracker) that replicas start under load and spread over the GPUs (`nvidia-smi`).
+- [ ] Prod: set `ANALYSER_NUM_TRACKER_WORKER=8` (the tracker replicas) and `ANALYSER_NUM_WORKER=16` in `/opt/deploy/.env.prod`; without them the analyser still runs at most 4 jobs, trackers included.
+- [ ] Optional: set `ANALYSER_NUM_WORKER` and `ANALYSER_NUM_TRACKER_WORKER` in `/opt/deploy/.env.<env>` and recreate `analyser`; its log shows "[Analyser] N workers, M of them reserved for object_tracker". Size them to what Ray Serve can run at the same time on that server's GPUs; jobs over that number wait in Ray Serve, where `PLUGIN_RUN_TIMEOUT` already counts. Keep `ANALYSER_NUM_WORKER` below the `celery-io` concurrency: each plugin run holds an io thread while it waits.
 
 ### When `develop` @ `549e9560` is deployed
 

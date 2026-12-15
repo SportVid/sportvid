@@ -29,7 +29,19 @@ def applications(name):
 
 
 def dotenv():
-    return dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line and not line.startswith("#"))
+    """.env as Docker Compose reads it: " # ..." after an unquoted value is a comment, quotes are removed."""
+    values = {}
+    for line in (ROOT / ".env").read_text().splitlines():
+        if "=" not in line or line.lstrip().startswith("#"):
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if value[:1] in ("'", '"'):
+            value = value[1:value.index(value[0], 1)]
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0]
+        values[key.strip()] = value
+    return values
 
 
 RAY_CONFIGS = ["deploy.yml", "deploy.cuda.yml", "deploy.dev.yml", "deploy.prod.yml"]
@@ -168,3 +180,25 @@ def test_server_valkey_keeps_the_queue_across_restarts(env):
     assert command[command.index("--appendonly") + 1] == "yes"
     assert command[command.index("--dir") + 1] == "/data"
     assert "${DATA_PATH}/valkey:/data" in valkey["volumes"]
+
+
+@pytest.mark.parametrize("name", RAY_CONFIGS)
+def test_deployment_options_are_not_hidden_in_the_autoscaling_config(name):
+    """Ray Serve drops unknown autoscaling_config keys without a word: max_ongoing_requests there fell back to 5."""
+    from ray.serve.config import AutoscalingConfig
+
+    known = set(AutoscalingConfig.__fields__)
+    for app in ray_config(name)["applications"]:
+        for deployment in app["deployments"]:
+            unknown = set(deployment.get("autoscaling_config") or {}) - known
+            assert not unknown, f"{app['name']}: {sorted(unknown)} is no autoscaling_config option"
+
+
+def test_prod_gpu_reservations_fit_its_three_gpus():
+    """Replicas that Ray cannot place on a GPU stay pending, and their requests wait."""
+    total = sum(
+        (deployment.get("ray_actor_options") or {}).get("num_gpus", 0) * deployment["autoscaling_config"]["max_replicas"]
+        for app in ray_config("deploy.prod.yml")["applications"]
+        for deployment in app["deployments"]
+    )
+    assert total <= 3

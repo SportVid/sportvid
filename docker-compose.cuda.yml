@@ -149,52 +149,8 @@ services:
       - "--hostname=io@%h"
       - "--queues=io"
       - "--pool=threads"
-      - "--concurrency=16"
+      - "--concurrency=${CELERY_IO_CONCURRENCY:-8}"
       - "--prefetch-multiplier=1"
-      - "--loglevel"
-      - "${LOG_LEVEL:-DEBUG}"
-
-  # runs the scheduled tasks (CELERY_BEAT_SCHEDULE in settings.py); exactly one instance
-  celery-beat:
-    container_name: celery-beat
-    user: "1000:1000"
-    image: sportvid-celery:latest
-    build:
-      context: .
-    env_file:
-      - ./.env
-    secrets:
-      - django_settings
-    volumes:
-      - ${DATA_PATH}/media/:/media
-      - ${DATA_PATH}/predictions:/predictions
-      - ${DATA_PATH}/backend_cache:/cache
-      - ./inference_ray:/app/inference_ray
-      - ./analyser:/app/analyser
-      - ./packages:/app/packages
-      - ./backend/:/app/backend
-      - ./pyproject.toml:/app/pyproject.toml
-      - ./.python-version:/app/.python-version
-    depends_on:
-      postgres:
-        condition: service_healthy
-      valkey:
-        condition: service_healthy
-    tmpfs:
-      - /tmp
-      - /var
-    working_dir: /app/backend/src/backend/
-    command:
-      - "uv"
-      - "run"
-      - "--no-sync"
-      - "--package"
-      - "backend"
-      - "celery"
-      - "-A"
-      - "sportvid.celery:app"
-      - "beat"
-      - "--schedule=/tmp/celerybeat-schedule"
       - "--loglevel"
       - "${LOG_LEVEL:-DEBUG}"
 
@@ -250,8 +206,51 @@ services:
       - "--hostname=gpu@%h"
       - "--queues=gpu"
       - "--pool=threads"
-      - "--concurrency=4"
+      - "--concurrency=${CELERY_GPU_CONCURRENCY:-4}"
       - "--prefetch-multiplier=1"
+      - "--loglevel"
+      - "${LOG_LEVEL:-DEBUG}"
+
+  celery-beat:
+    container_name: celery-beat
+    user: "1000:1000"
+    image: sportvid-celery:latest
+    build:
+      context: .
+    env_file:
+      - ./.env
+    secrets:
+      - django_settings
+    volumes:
+      - ${DATA_PATH}/media/:/media
+      - ${DATA_PATH}/predictions:/predictions
+      - ${DATA_PATH}/backend_cache:/cache
+      - ./inference_ray:/app/inference_ray
+      - ./analyser:/app/analyser
+      - ./packages:/app/packages
+      - ./backend/:/app/backend
+      - ./pyproject.toml:/app/pyproject.toml
+      - ./.python-version:/app/.python-version
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    tmpfs:
+      - /tmp
+      - /var
+    working_dir: /app/backend/src/backend/
+    command:
+      - "uv"
+      - "run"
+      - "--no-sync"
+      - "--package"
+      - "backend"
+      - "celery"
+      - "-A"
+      - "sportvid.celery:app"
+      - "beat"
+      - "--schedule=/tmp/celerybeat-schedule"
       - "--loglevel"
       - "${LOG_LEVEL:-DEBUG}"
 
@@ -269,6 +268,7 @@ services:
       - django_settings
     environment:
       - PYTHONPATH=/app/backend/:/app:/app/analyser:/app/backend/src/backend/
+      - PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus_multiproc
     env_file:
       - ./.env
     volumes:
@@ -285,11 +285,10 @@ services:
       - /tmp
       - /var/tmp
     working_dir: /app/
-    # ensure_dev_admin creates the local admin from .env (DEV_ADMIN_*); it refuses outside ENVIRONMENT=local.
-    # reconcile_plugin_runs marks runs orphaned by a restart as UNKNOWN once, before gunicorn starts.
-    # import_lens_profiles fetches the Gyroflow lens profiles once per pinned commit, detached so a slow or failed
-    # download never delays the start (it is retried on the next one).
-    # SSE requires threaded workers so /events/stream does not occupy a whole worker per connection.
+    # `ensure_dev_admin` creates the local admin from .env (DEV_ADMIN_*)
+    # `reconcile_plugin_runs` marks runs orphaned by a restart as UNKNOWN once, before gunicorn starts
+    # `import_lens_profiles` fetches the Gyroflow lens profiles once per pinned commit, detached so a slow or failed download never delays the start (it is retried on the next one).
+    # SSE requires threaded workers so `/events/stream` does not occupy a whole worker per connection
     command: >
       bash -c "
       (uv run --no-sync --package backend python3 backend/src/backend/manage.py ensure_dev_admin || true) &&

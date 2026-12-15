@@ -22,17 +22,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 2.0
 
@@ -46,17 +45,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 2.0
           num_gpus: 0.2
@@ -71,17 +69,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2 # at most 1 GPU worth of capacity are running for this service, so 2 replicas at once should be feasible.
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 2.0
           num_gpus: 0.2
@@ -100,17 +97,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -125,17 +121,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -153,17 +148,16 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 2
-          max_ongoing_requests: 2
           target_ongoing_requests: 1
           metrics_interval_s: 5
           look_back_period_s: 15
           upscale_delay_s: 5
           downscale_delay_s: 180
-          downscale_to_zero_delay_s: 600
         ray_actor_options:
           num_cpus: 1.0
           num_gpus: 0.0
@@ -182,8 +176,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -201,8 +195,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1
@@ -220,8 +214,8 @@ applications:
     deployments:
       - name: Deployment
         num_replicas: auto
+        max_ongoing_requests: 2
         autoscaling_config:
-          max_ongoing_requests: 2
           initial_replicas: 0
           min_replicas: 0
           max_replicas: 1

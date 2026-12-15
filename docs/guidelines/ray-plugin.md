@@ -62,8 +62,8 @@ Use it when writing or changing the computation of a plugin in `inference_ray/` 
        deployments:
          - name: Deployment
            num_replicas: auto
+           max_ongoing_requests: 2  # deployment option: inside autoscaling_config Ray drops it without a word
            autoscaling_config:
-             max_ongoing_requests: 2
              initial_replicas: 0
              min_replicas: 0
              max_replicas: 1
