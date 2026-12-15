@@ -85,7 +85,7 @@ One channel per user keeps authorization trivial: a stream only ever subscribes 
 
 `plugin_runs.py`: recovery of plugin runs whose Celery task is gone.
 
-When a worker restarts or crashes, the run it was executing stays `RUNNING` (or `WAITING`) in the database, because `run_plugin` is acknowledged when a worker takes it and is not redelivered. `recover_plugin_runs()` handles such runs in two steps:
+When a worker restarts or crashes, the run it was executing stays `RUNNING` (or `WAITING`) in the database, because `run_plugin` is acknowledged when a worker takes it and is not redelivered. Celery's redelivery (`acks_late` + `reject_on_worker_lost`) was rejected: with a Valkey broker an unacked task comes back after `visibility_timeout` (1 h), so every run longer than that would start a second time while still running (`PLUGIN_RUN_TIMEOUT` is 12 h). `recover_plugin_runs()` handles such runs in two steps:
 
 1. **Mark**: `RUNNING` / `WAITING` runs that no worker holds become `UNKNOWN` with the failure reason `interrupted`. This needs one answering worker.
 2. **Re-queue**: an interrupted run is started again, once, when that is safe (`_plan_requeue`, `PLUGIN_RUN_REQUEUE_WINDOW`). This needs an answer from a worker of every queue, so a worker that is merely slow to answer cannot make its runs look orphaned and start them twice. A re-queued run is validated again from `PluginRun.request_parameters` (`parameters` can't be: serializers add server-side values such as checkpoints).

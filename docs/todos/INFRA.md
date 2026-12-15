@@ -4,9 +4,6 @@ Docker, deployment, servers, CI, logging and monitoring, repo hygiene. Paths bel
 
 ## Server follow-ups
 
-Both deploy branches took the refactored `develop` on 2026-11-06 (`0635f1f1`), so the old checklist is closed. Since then `deploy-dev` took `develop` @ `f3ff9d78` (2026-11-19, `121bb325`); `deploy-prod` is still at `0635f1f1` plus Henrik's server-only commits (restart policies 2026-11-16, nginx 1.30.7 2026-11-19; checked 2026-11-27).
-
-
 Not verifiable from the repo:
 
 - [ ] `docker-compose.dev.yml` and `docker-compose.prod.yml` publish Valkey on all interfaces (`${VALKEY_INTERNAL_PORT}:${VALKEY_INTERNAL_PORT}`, commented "open on purpose, for debugging from outside"). Either confirm that the host firewall blocks the port from outside, or bind it to `127.0.0.1` and debug through an SSH tunnel. It matters more now that the queue is persistent.
@@ -54,17 +51,17 @@ Deployed on dev on 2026-11-19 (`121bb325`); the dev steps were done on 2026-11-2
 
 ### When `develop` @ `61b25426` is deployed
 
-PR #50 (`7703ea39`, `a3a0c99c`, `1b038fa1`, `657cd360`, `bc2d72c0`, `1ff1d803`), merged into `develop` on 2026-12-03. Not deployed yet; open for dev and prod. No migration.
+PR #50 (`7703ea39`, `a3a0c99c`, `1b038fa1`, `657cd360`, `bc2d72c0`, `1ff1d803`), merged into `develop` on 2026-12-03 and deployed on dev on 2026-12-04 (`56773ff2`). Not on prod. No migration. The steps below have not been recorded as done for dev either; tick them per server.
 
 - [ ] Restart backend, `celery-io`, `celery-gpu`, `analyser` and `inference_ray` in the same deploy: the gRPC contract changed (`GetPluginStatusResponse.error_type`, `error_message`, `model_sha256`). The regenerated stubs need a Protobuf runtime ≥ 5.29.0 (the lock has 5.29.3).
-- [ ] `docker-compose.dev.yml` and `docker-compose.prod.yml` now mount `${DATA_PATH}/models` read-only into the analyser. Check the mount survives the merge into the deploy branches (they carry server-only commits). Without it, model plugins still run but never use the result cache (analyser log: "model files not readable here, result cache not used").
+- [ ] `docker-compose.dev.yml` and `docker-compose.prod.yml` now mount `${DATA_PATH}/models` read-only into the analyser. Check the mount survives the merge into the deploy branches (they carry server-only commits); on `deploy-dev` it does (`docker-compose.dev.yml:94`, checked 2026-12-11), `deploy-prod` is open. Without it, model plugins still run but never use the result cache (analyser log: "model files not readable here, result cache not used").
 - [ ] `object_tracker`, `osnet_reid` and `team_clustering` miss the result cache once per input after the deploy (the keys now include the model files' hashes).
 - [ ] Dev: the ball checkpoint `yolox/yolox_l-sahi-sn-ball-native.pth` was replaced under the same name on 2026-11-27 while the cache keys ignored model content, so a ball result computed with the old weights can have been served from the cache since. This deploy ends that; rerun ball tracking where it matters.
 - [ ] After the deploy: upload an `.MP4` file; run `object_tracker` twice (the second run comes from the cache, and its `provenance` shows `models` with hashes); run a plugin against a stopped Ray app (failure reason `analyser_plugin_not_deployed`).
 
 ### When `feature/plugin-cancellation` is deployed
 
-`b674f4b5` (Ray cancellation) and `ac14405a` (`plugin/run/restart`). Not merged yet. No migration, no new setting; old and new `analyser`/`inference_ray` work with each other, so no restart order is needed.
+`b674f4b5` (Ray cancellation) and `ac14405a` (`plugin/run/restart`), merged as PR #52 (`d2bbc472`, 2026-12-08) and deployed on dev the same day (`5a1fa8b9`); the GPU cleanup after a cancel (`ea4dc3fc`) followed on 2026-12-11 (`04493018`). Not on prod. The checks below are open for both servers. No migration, no new setting; old and new `analyser`/`inference_ray` work with each other, so no restart order is needed.
 
 - [ ] After the deploy: start `object_tracker` on a long video and delete the run while it runs. Within a few seconds the `inference_ray` log shows "plugin stopped, the job was cancelled", the analyser log "job … cancelled", and the GPU memory of the Ray worker drops (`nvidia-smi`). Before, the plugin ran to its end.
 - [ ] `plugin/run/restart` on a running `team_clustering` run with another `K`: the old run disappears, the new one runs with the new value.
@@ -74,7 +71,7 @@ PR #50 (`7703ea39`, `a3a0c99c`, `1b038fa1`, `657cd360`, `bc2d72c0`, `1ff1d803`),
 Merged into `develop` on 2026-11-19 and deployed on dev the same day; the dev steps were done on 2026-11-27 (see Done). Open for prod:
 
 - [ ] The `inference_ray` image is rebuilt with 29 fewer packages, and its container is recreated (the compose files lost `NUMBA_CACHE_DIR`), which also empties its `/tmp/ray` once.
-- [ ] Prod no longer deploys the `bytetrack` Ray application; old bytetrack runs stay readable. Optional, before: count the plugin runs per type (step 0 of [inference/plugin-cleanup.md](inference/plugin-cleanup.md)).
+- [ ] Prod no longer deploys the `bytetrack` Ray application; old bytetrack runs stay readable. Optional, before: count the plugin runs per type (step 0 of `inference/plugin-cleanup.md`, removed, in git history).
 
 ### When `feature/sahi-player-crossing-relink` is deployed
 
@@ -82,7 +79,7 @@ Committed as `7d33cb1b`, merged into `develop` on 2026-11-19 (`f3ff9d78`) and de
 
 - [ ] Copy the new player checkpoint `yolox/yolox_l-sahi-sn-player.pth` into `<data>/models` on prod (as the app user, 1003:1003; done on dev), and replace `yolox/yolox_l-sahi-sn-ball-native.pth` with the newer ball checkpoint (same file name). Without the first, `yolox_sn_player_sahi` runs fail when they load the model. Once `develop` @ `61b25426` is deployed, the replaced ball checkpoint needs no version bump: the cache key includes its hash.
 - [ ] Add both files to the model bundle that README.md step 2 downloads (not a server step; independent of the deploys). Since `8ca1d1ac` on `develop` (`228a128e` on `deploy-dev`, pushed) README step 2 lists all 19 checkpoints the presets load, and `config/models.sha256` their checksums from this workstation; check the bundle with `sha256sum -c` after rebuilding it.
-- [ ] `object_tracker` is now version 0.5, so the result cache misses once per video. Ball results change for new runs (new defaults, decoy rule); older runs keep theirs.
+- [ ] `object_tracker` is now version 0.8 (0.5 with this branch, 0.7/0.8 with the ball tracker in physical units), so the result cache misses once per video. Ball results change for new runs (new defaults, decoy rule); older runs keep theirs.
 - [ ] A stored request that set `gta_link.use_connect` or a removed ball tracker key fails validation on re-queue. Clients never sent them, so none should exist; check `request_parameters` if a re-queue fails.
 
 ## Deployment and CI/CD
@@ -97,7 +94,7 @@ Committed as `7d33cb1b`, merged into `develop` on 2026-11-19 (`f3ff9d78`) and de
 
 ## Health checks and monitoring (T7)
 
-- [ ] **Health checks for every Docker service.** On the servers only Valkey and the backend have one. Still missing: analyser, Ray, the Celery workers, `celery-beat` and the frontend; locally the backend healthcheck is commented out and points to a nonexistent `/api/readyz/` (use `/api/healthy/`, as the server files do). (audit V7 · [docker-compose.yml:326](../../docker-compose.yml#L326))
+- [ ] **Health checks for every Docker service.** On the servers only Valkey and the backend have one. Still missing: analyser, Ray, the Celery workers, `celery-beat` and the frontend; locally the backend healthcheck is commented out and points to a nonexistent `/api/readyz/` (use `/api/healthy/`, as the server files do). (audit V7 · [docker-compose.yml:328](../../docker-compose.yml#L328))
   - [ ] GPU availability health check.
 - [ ] **Monitoring and alerting** for errors, services that are down, low storage and critical utilisation, e.g. [Prometheus](https://prometheus.io/docs/introduction/overview/). Metrics exist already (`django-prometheus` at `/api/metrics`, `celery-exporter` on 9808, Ray GPU metrics), and the deploy branches start Prometheus (server-only commits). Neither deploy branch has alert rules or an Alertmanager (checked 2026-10-30). The E2E test (`tests/e2e/`, `c1e00c88`) reads these metrics through the Prometheus API after a run, but only when started by hand; it does not alert.
   - [ ] Send an automatic email warning on errors during plugin execution or other backend problems.
@@ -116,15 +113,13 @@ Committed as `7d33cb1b`, merged into `develop` on 2026-11-19 (`f3ff9d78`) and de
 
 ## Repo hygiene
 
-- [ ] Remove unnecessary prints and debug logs in the analyser and Ray (6 `print()` calls left in `analyser/src` and `inference_ray/src` outside `third_party/`, counted 2026-11-27: 4 in `analyser/src/bin/export_on_success.py`, 1 in `analyser/src/analyser/server.py`, 1 in `inference_ray/src/inference_ray/plugin.py`; the plugin cleanup removed most of the 25 counted on 2026-11-13). The backend part is done.
+- [ ] Remove unnecessary prints and debug logs in the analyser and Ray (4 `print()` calls left in `analyser/src` and `inference_ray/src` outside `third_party/`, counted 2026-12-11, all in the CLI script `analyser/src/bin/export_on_success.py`; the plugin cleanup removed most of the 25 counted on 2026-11-13). The backend part is done.
 - [ ] `django_celery_beat` is installed, but the new `celery-beat` service uses Celery's file scheduler with `CELERY_BEAT_SCHEDULE` from settings. Remove the app and its tables unless schedules should become editable in the admin. (audit D3)
 
 ## Done (delete after the next release note)
 
 - [x] The proxy build files (`proxy/Dockerfile`, `proxy/nginx.conf`, `docker-compose.proxy.yml`) are identical on `develop`, `deploy-dev` and `deploy-prod` (checked 2026-11-27): nginx 1.30.7 (`3d4ef630` → `29582b45` on `develop`, `4b177128` on `deploy-dev`), restart policy and lazy Ray dashboard upstream from `4a0c4629` (`ceb9cf60` on `develop`, `73274162` on `deploy-dev`). Only `deploy-prod` builds the proxy (`manage.sh shared`). `docker-compose.db.yml` (same shared stack) still differs: `restart: unless-stopped` for Postgres is only on `deploy-prod` (`6aa4e52d`).
 - [x] Dev deploy steps for `develop` @ `549e9560`, `cleanup/plugins` and `feature/sahi-player-crossing-relink` (deployed on dev on 2026-11-19, `121bb325`), done by hand on 2026-11-27: migration `0072`, plugin-upload folder and Valkey bind mount in place, first `celery-beat` orphan reports checked, `inference_ray` image rebuilt and its container recreated, SAHI player checkpoint copied and ball checkpoint replaced. The same steps for prod are open above.
-
-Items with `8b856055` are on `develop` since 2026-11-17 and deployed on dev (2026-11-19), not on prod; `c1e00c88`/`1769725f` are on `develop` (the workflow runs on the self-hosted runner, no deploy needed). All other hashes are deployed on both servers with `0635f1f1` (2026-11-06).
 
 - [x] End-to-end test against dev (Henrik): `tests/e2e/run_e2e.py` uploads a test video, runs `object_tracker` (and `team_clustering` in the `plugins` scenario) and checks the expected Prometheus signals for the run's time window; PASS/FAIL/INCONCLUSIVE as exit code. Manual `workflow_dispatch` only (`.github/workflows/e2e-dev.yml`, self-hosted runner on sportvid01, test videos in `/opt/e2e-data`), because it puts real GPU load on the host prod shares (`c1e00c88`, `dccbe7e5`, `1769725f`).
 - [x] The server Valkey keeps the Celery queue in `${DATA_PATH}/valkey` (`--appendonly yes`), so QUEUED runs survive `manage.sh … down` (`8b856055`; checked with a recreated container).

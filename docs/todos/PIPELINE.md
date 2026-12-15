@@ -29,30 +29,43 @@ Training data (SoccerNet, SportsMOT, broadcast-style datasets) looks nothing lik
 
 Treating domain shift as a system property is designed into every stage.
 
-1. **Confidence propagation**: every stage outputs not just a value but a confidence, so low-quality segments degrade visibly instead of silently producing wrong "high confidence" answers.
+1. **Confidence propagation**: Every stage outputs not just a value but a confidence,
+   so low-quality segments degrade visibly instead of silently producing wrong "high confidence" answers.
 2. **Active learning loop**: route low-confidence production outputs into a review queue. This becomes the amateur-domain labeling pipeline for free. Users generate exactly the training distribution needed, without a separate data-collection effort.
 3. **Test-time adaptation**: for detectors, recalibrating batch-norm statistics per-video (or per-domain-cluster) can meaningfully close the domain gap without full retraining.
-4. **Modular fallback design**: the throughline for the whole pipelin ... pitch calibration fails → pixel-space state; ReID confidence low → don't force an ID, keep the track unresolved; team clustering ambiguous → hold assignment rather than guess. A pipeline that fails loudly per-module is far easier to trust and debug than one that always produces an answer.
+4. **Modular fallback design**: the throughline for the whole pipeline ...
+   Pitch calibration fails -> pixel-space state;
+   ReID confidence low -> don't force an ID, keep the track unresolved;
+   Team clustering ambiguous -> hold assignment rather than guess.
+   A pipeline that fails loudly per-plugin is far easier to trust and debug than one that always produces an answer.
+   Users might be mislead to trust the answer blindly even though it may be far off from the true values.
 
-## Stage 1: Ingestion & Preprocessing
+## Stage 1: Preprocessing Stage
 
 **Main objective:** This characterizes the footage before anything else touches it, so downstream stages can adapt.
 
-- [ ] **Quality assessment module**: per-clip (or per-shot) scoring for blur, exposure, resolution, and estimated camera motion magnitude. This score attaches to every downstream output as a confidence multiplier: a detection from a blurry, underexposed clip should never carry the same weight as one from a clean tripod shot.
+- [ ] **Quality assessment module**: per-clip (or per-shot) scoring for blur, exposure, resolution, and estimated camera motion magnitude.
+      This score attaches to every downstream output as a confidence multiplier: a detection from a blurry, underexposed clip should never
+      carry the same weight as one from a clean shot.
 - [ ] **Gather useful information that can be used as prior in subsequent phases**: E.g. camera properties
-- [x] **Camera motion classifier**: static vs. panning/zooming, computed via sparse optical flow or frame-differencing over a short window. This is the routing decision and it determines whether Stage 2 does one-time calibration or continuous calibration.
-- [ ] **Normalization**: resolution/aspect standardization, denoising, deinterlacing if needed. Keep original resolution metadata but don't upsample blindly because it might hurt small-object (ball) detection.
+- [x] **Camera motion classifier**: static vs. panning/zooming, computed via sparse optical flow or frame-differencing over a short window.
+      This is the routing decision and it determines whether Stage 2 does one-time calibration or requires continuous calibration.
+- [ ] **Normalization**: resolution/aspect standardization, denoising, deinterlacing if needed. Always keep the original resolution.
 
 ## Stage 2: Camera Calibration (Pitch Localization)
 
-Highest-leverage stage for amateur video: a lot of downstream value (minimap positions, tactical stats, possession geometry) depends on it, and it's where domain shift has the most impact --> amateur shots often don't show the full pitch.
+Highest-leverage stage for amateur videos: a lot of downstream value (minimap positions, tactical stats, possession geometry) depends on it,
+and it's where domain shift has the most impact --> amateur footage often only show a partial view of the full pitch.
 
 ### Static Camera (Phase 1)
 
-- [ ] Detect pitch keypoints/lines/polylines via semantic segmentation or keypoint-regression, then solve homography via DLT + RANSAC for robustness to a partial/noisy keypoint set.
-- [ ] Compute calibration over the whole video and aggregate keypoint / line detections across a window of frames and take a robust RANSAC-weighted estimate than to trust a single frame
-- [ ] **Critical for amateur video**: design the keypoint model for partial pitch visibility from the start. Train with heavy synthetic cropping/occlusion augmentation so the model learns to calibrate off however few lines are visible.
-- [ ] **Fallback mode**: if too few keypoints are detected to solve a stable homography, degrade gracefully to **pixel-space game state** (relative positions, no absolute pitch coordinates) and flag the segment as "uncalibrated," rather than failing outright.
+- [ ] Detect pitch keypoints/lines/polylines via semantic segmentation and/or keypoint-regression,
+      then solve homography via lens profile or distortion solver -> DLT+RANSAC for robustness to a partial/noisy set of keypoints or segments.
+- [ ] Compute calibration over the whole video and aggregate keypoint / line detections
+      across a window of frames and take a robust RANSAC-weighted estimate than to trust a single frame.
+- [ ] Design the keypoint model for partial pitch visibility from the start.
+- [ ] If too few keypoints are detected to solve a stable homography, degrade gracefully to **pixel-space game state**
+      (only show relative positions, no absolute pitch coordinates) and flag the segment as "uncalibrated," rather than failing outright.
 
 ### Dynamic Camera (Phase 2)
 
@@ -71,15 +84,11 @@ Domain-shift-specific additions to the existing detection/tracking setup:
 
 ## Stage 4: ReID & Team Assignment
 
-Domain-shift-relevant refinements to the existing approach:
-
-- The EMA-prototype-gallery ReID approach is reasonable, but amateur video's low resolution and inconsistent lighting hurt appearance embeddings more than they hurt detection. Consider a **quality-gated update rule**: only update gallery prototypes from high-confidence, well-lit, non-blurred crops (using the Stage 1 quality score), so the gallery doesn't get poisoned by embeddings from bad frames.
-- Team-assignment k-Means on color is inherently domain-fragile (lighting shifts hue/saturation). The Koshkina et al. contrastive approach (previously flagged as SOTA) is a good fit here specifically because it learns color + spatial features jointly and adapts fast per-video (single-frame burn-in) rather than depending on a fixed color model — that per-video adaptation is exactly what's needed against a domain where every match has different kits and lighting.
+Separate ReID component (EMA-prototype gallery) is obsolete. Current tracker solution is taking care of identities.
 
 ## Stage 5: Game State Reconstruction
 
-- [x] Tactical minimap
-- [ ] Trajectory analysis
-  - [ ] Event inference
-
-Every output record should carry a **confidence/provenance trail** back through quality score → calibration confidence → detection confidence, so downstream consumers (and the QA loop) can distinguish a solid game state from a shaky one rather than treating everything as equally trustworthy.
+- [x] Tactical minimap (top-down view)
+- [ ] Event detection
+- [ ] Every output should carry a **confidence** through a measured quality score: Calibration confidence -> detection confidence -> tracking confidence;
+  - This way downstream plugins and users can distinguish a solid game state from an imprecise one.
