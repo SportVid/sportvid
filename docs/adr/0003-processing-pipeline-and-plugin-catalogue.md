@@ -13,7 +13,7 @@ Inference already flows only through backend task → analyser (gRPC) → Ray Se
 
 1. Work that scales with video length (decoding, inference, conversion, exports) runs as a Celery task. Handlers enqueue it and return an id.
 2. Models are reached only through task → analyser → Ray. Views and the frontend never call the analyser or Ray directly.
-3. The backend `plugin/list` is the single source of runnable plugins. A plugin is listed only if its backend task is registered and every Ray plugin it calls has an application in both `deploy.yml` and `deploy.cuda.yml`. The UI renders from that list.
+3. The backend `plugin/available` is the single source of runnable plugins. A plugin is listed only if its backend task is registered and every Ray plugin it calls has an application in both `deploy.yml` and `deploy.cuda.yml`. The UI renders from that list.
 4. Jobs are retry-safe and bounded. Every Celery task has a `time_limit`, analyser→Ray HTTP has a timeout, and startup reconciliation never raises.
 5. New analysis features (pose estimation, event/action detection, camera-motion classification, …) are plugins with a typed output in `packages/data` and a written output schema.
 

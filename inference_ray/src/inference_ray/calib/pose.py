@@ -51,13 +51,28 @@ def rms(x) -> float:
 
 
 def fit_multistart(img, pit, pp, R0, C0, f0: float) -> Optional[Dict]:
-    """``fit`` from each ``F_MULTI_START`` multiple of ``f0``; the lowest-cost physical solution (None if none)."""
+    """``fit`` from each ``F_MULTI_START`` multiple of ``f0``; the lowest-cost physical solution (None if none).
+    Falls back to a perspective-n-point start per f only when no homography start gives a physical solution: a low
+    camera looking along the pitch gives a homography whose decomposition lands far from the true pose (inside the
+    goal area), and the fit cannot leave that basin."""
     fits = []
     for m in F_MULTI_START:
         try:
             fits.append(fit(img, pit, pp, R0, C0, f0 * m))
         except ValueError:
             pass
+    if not fits:
+        X = np.c_[pit, np.zeros(len(pit))]
+        for m in F_MULTI_START:
+            ok, rv, tv = cv2.solvePnP(X, np.asarray(img, dtype=np.float64), intrinsics(f0 * m, pp), None,
+                                      flags=cv2.SOLVEPNP_SQPNP)
+            if not ok:
+                continue
+            R1 = cv2.Rodrigues(rv)[0]
+            try:
+                fits.append(fit(img, pit, pp, R1, -R1.T @ tv.ravel(), f0 * m))
+            except ValueError:
+                pass
     return min(fits, key=lambda s: s["cost"]) if fits else None
 
 

@@ -34,7 +34,7 @@ The fitted direction of `AngularLensModel` is `undist_poly` (distorted → undis
 
 ## Pose
 
-`pose.py`: focal length and pose of a static camera from clicked pitch keypoints. Initialised from a homography of the undistorted points with a plane decomposition (`decompose`), then a robust fit of f, rotation and camera center from several start focal lengths; `fit_raw` refines it in raw frame px through any lens.
+`pose.py`: focal length and pose of a static camera from clicked pitch keypoints. Initialised from a homography of the undistorted points with a plane decomposition (`decompose`), then a robust fit of f, rotation and camera center from several start focal lengths. When no start gives a physical solution (a low camera looking along the pitch: the decomposition lands inside the goal area and the fit cannot leave that basin), each start focal length is retried from a `cv2.solvePnP` (SQPnP) pose; `fit_raw` refines it in raw frame px through any lens.
 
 `decompose`: the overall sign of a plane-homography decomposition is ambiguous; it is chosen so that the given ground points lie in front of the camera (the pitch origin itself may be behind it).
 

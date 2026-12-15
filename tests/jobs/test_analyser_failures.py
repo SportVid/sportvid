@@ -152,9 +152,9 @@ class FakePlugins:
         return self.result
 
 
-def job_args(params, cancel_event=None):
+def job_args(params, cancel_event=None, plugin_manager=None, data_manager=None):
     return {"params": params, "shared": {}, "cancel_event": cancel_event or threading.Event(),
-            "session_holder": {}, "id": "job-1"}
+            "session_holder": {}, "id": "job-1", "plugin_manager": plugin_manager, "data_manager": data_manager}
 
 
 @pytest.fixture
@@ -173,10 +173,9 @@ def status_of(commune, future):
 
 
 def run_job(monkeypatch, plugins, params, cancel_event=None, data=None):
-    monkeypatch.setattr(server, "plugin_manager", plugins, raising=False)
-    monkeypatch.setattr(server, "data_manager", types.SimpleNamespace(load=lambda id: data), raising=False)
+    data_manager = types.SimpleNamespace(load=lambda id: data)
     with ThreadPoolExecutor(1) as pool:
-        future = pool.submit(server.run_plugin, job_args(params, cancel_event))
+        future = pool.submit(server.run_plugin, job_args(params, cancel_event, plugins, data_manager))
     return future  # leaving the block waited for it
 
 
@@ -192,8 +191,7 @@ def test_a_plugin_failure_is_reported_as_error_with_its_cause(commune, monkeypat
 
 
 def test_tracker_can_start_while_all_general_workers_are_busy(monkeypatch):
-    monkeypatch.setattr(server, "init_plugins", lambda config: {})
-    monkeypatch.setattr(server, "init_process", lambda config: None)
+    monkeypatch.setattr(server, "init_plugins", lambda config: {"plugin_manager": None, "data_manager": None})
     monkeypatch.setattr(server.mp, "Manager", lambda: types.SimpleNamespace(dict=dict))
     release_workers = threading.Event()
     started = {
@@ -377,3 +375,18 @@ def test_a_failed_job_of_a_deleted_run_returns_none(run):
     PluginRun.objects.filter(id=run.id).delete()
 
     assert Task().run_analyser(stub_client(run, None), "object_tracker", outputs=["tracklets"]) is None
+
+
+def test_worker_counts_come_from_the_environment():
+    config = server.apply_worker_env({}, {"ANALYSER_NUM_WORKER": "6", "ANALYSER_NUM_TRACKER_WORKER": "2"})
+    assert config == {"num_worker": 6, "num_tracker_worker": 2}
+
+
+def test_unset_or_empty_worker_variables_keep_the_config_values():
+    config = server.apply_worker_env({"num_worker": 5}, {"ANALYSER_NUM_TRACKER_WORKER": ""})
+    assert config == {"num_worker": 5}
+
+
+def test_a_worker_count_that_is_not_a_number_stops_the_analyser():
+    with pytest.raises(ValueError, match="ANALYSER_NUM_WORKER"):
+        server.apply_worker_env({}, {"ANALYSER_NUM_WORKER": "four"})

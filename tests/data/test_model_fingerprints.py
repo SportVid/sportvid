@@ -140,12 +140,12 @@ def test_a_finished_job_reports_the_fingerprints(monkeypatch):
     """The analyser hashes the files its parameters name and sends them with the outputs."""
     monkeypatch.setattr(server, "read_progress", lambda job_id: None)
     monkeypatch.setattr(server, "clear_progress", lambda job_id: None)
-    monkeypatch.setattr(server, "plugin_manager", lambda **kwargs: {"text": "d1"}, raising=False)
-    monkeypatch.setattr(server, "data_manager", None, raising=False)
     params = {"plugin": "p", "parameters": [{"name": "checkpoint", "value": "/models/none.pth", "type": "STRING_TYPE"}]}
     with ThreadPoolExecutor(1) as pool:
         future = pool.submit(server.run_plugin, {"params": params, "shared": {}, "cancel_event": threading.Event(),
-                                                 "session_holder": {}, "id": "job-1"})
+                                                 "session_holder": {}, "id": "job-1",
+                                                 "plugin_manager": lambda **kwargs: {"text": "d1"},
+                                                 "data_manager": None})
     commune = Commune.__new__(Commune)
     commune.futures = [{"id": "job-1", "future": future, "shared": {}}]
 

@@ -38,6 +38,12 @@ df -h /var/lib/docker
 2. Bound the number of files: give `/tmp/ray` its own volume and clear old sessions on start (e.g. `find /tmp/ray -maxdepth 1 -name 'session_2*' -mtime +7 -exec rm -rf {} +` before `ray start`). A tmpfs with a size limit would also do, but then spilled objects and logs take RAM, and a full tmpfs stops Ray.
 3. Optional: a periodic job that removes worker logs of ended processes older than N days.
 
+### When the analyser worker settings are deployed
+
+Not committed yet. No migration; the defaults keep today's behaviour (4 workers, none reserved for `object_tracker`).
+
+- [ ] Optional: set `ANALYSER_NUM_WORKER` and `ANALYSER_NUM_TRACKER_WORKER` in `/opt/deploy/.env.<env>` and restart `analyser`. Size them to what Ray Serve can run at the same time on that server's GPUs; jobs over that number wait in Ray Serve, where `PLUGIN_RUN_TIMEOUT` already counts. Keep `ANALYSER_NUM_WORKER` at most the `celery-io` concurrency (16): each plugin run holds an io thread while it waits.
+
 ### When `develop` @ `549e9560` is deployed
 
 Deployed on dev on 2026-11-19 (`121bb325`); the dev steps were done on 2026-11-27 (see Done). Open for prod, which is still at `0635f1f1` (checked 2026-11-27). With the prod deploy:

@@ -4,7 +4,7 @@ How the backend schedules, tracks, cancels and recovers plugin runs, and how the
 
 ## Plugin catalogue
 
-`plugin_catalogue.py`: which plugins can run right now. A backend plugin can run only if every Ray Serve plugin its task calls (`Task.ray_plugins`) is deployed and running. The analyser reports the running Ray plugins and their versions (`list_plugins`); the answer is cached briefly.
+`plugin_catalogue.py`: documents which plugins can run right now. A backend plugin can run only if every Ray Serve plugin its task calls (`Task.ray_plugins`) is deployed and running. The analyser reports the running Ray plugins and their versions (`list_plugins`); the answer is cached briefly.
 
 If the analyser cannot be asked, `available_plugins()` returns None and callers keep the previous behaviour (offer and accept every registered plugin).
 
@@ -77,7 +77,7 @@ The answer is `plugin/run/new`'s plus `replaced_plugin_run_id`. The run is repla
 
 ## Live events
 
-`utils/events.py`: server-sent-event fan-out between the Celery workers and the gunicorn processes. Plugin status / progress is written by the Celery worker, but the SSE stream that pushes it to the browser is held open by a *different* process (gunicorn). Valkey pub/sub is the bridge; it is already in the stack as the Celery broker, so nothing new is added to the deployment.
+`utils/events.py`: server-sent-event fan-out between the Celery workers and the gunicorn processes. Plugin status / progress is written by the Celery worker, but the SSE stream that pushes it to the browser is held open by a *different* process (gunicorn). Valkey pub/sub is the bridge; it is already in the stack as the Celery broker.
 
 One channel per user keeps authorization trivial: a stream only ever subscribes to the channel of the user it authenticated as.
 
