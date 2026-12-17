@@ -14,7 +14,7 @@ Django API, Celery tasks, auth and the data model (`backend/src/backend/`). Path
 
 ## Auth and users
 
-- [ ] Implement a 2FA solution (auth0).
+- [ ] Implement 2FA with django-allauth MFA, headless API (ADR 0010, proposed; work on `feature/2fa`).
 - [ ] Email verification on registration. (code · `user.py` → [backend/videos-and-files.md](../components/backend/videos-and-files.md))
 - [ ] Register the models in Django admin (`admin.py` is empty). (code · `admin.py` → [backend/videos-and-files.md](../components/backend/videos-and-files.md))
 - [ ] Nobody is notified about accounts waiting for approval; admins have to check the admin panel (ADR 0008).

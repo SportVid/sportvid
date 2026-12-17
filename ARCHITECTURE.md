@@ -267,6 +267,7 @@ The rules come from these ADRs:
 | [0007 Media served by unguessable URLs](docs/adr/0007-media-served-by-unguessable-urls.md)                       | T2 (media)             |
 | [0008 Account approval and local dev admin](docs/adr/0008-account-approval-and-local-dev-admin.md)               | T1, T4                 |
 | [0009 Dev defaults stay tracked; servers fail closed](docs/adr/0009-tracked-dev-defaults-servers-fail-closed.md) | T4 (amends 0002)       |
+| [0010 Two-factor authentication with allauth](docs/adr/0010-two-factor-authentication-with-allauth.md) (proposed) | T1, T13 (amends T1)    |
 
 **Security and access**
 
