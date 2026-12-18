@@ -132,7 +132,7 @@ services:
       - "--protected-mode"
       - "yes"
     ports:
-      - ${VALKEY_INTERNAL_PORT}:${VALKEY_INTERNAL_PORT} # open on purpose, for debugging from outside
+      - "127.0.0.1:${VALKEY_INTERNAL_PORT}:${VALKEY_INTERNAL_PORT}" # host-local only; debug from outside through an SSH tunnel
     healthcheck:
       test: ["CMD-SHELL", "valkey-cli -p ${VALKEY_INTERNAL_PORT} -a \"$$VALKEY_PASSWD\" --no-auth-warning ping | grep PONG"]
       interval: 10s

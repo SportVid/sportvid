@@ -125,7 +125,7 @@ Committed as `7d33cb1b`, merged into `develop` on 2026-11-19 (`f3ff9d78`) and de
 
 ## Security on the servers
 
-- [ ] Give the Ray dashboard (`ray.sportvid.dshs-koeln.de`, which allows job submission) its own credential or an IP allowlist instead of the shared `.htpasswd`. (audit report § 5.7)
+- [ ] Ray dashboard (allows job submission) only through an SSH tunnel: the `ray.sportvid.dshs-koeln.de` blocks are removed from `proxy/nginx.conf` on `fix/launch`. Still open: deploy through `deploy-prod` with `./manage.sh shared build proxy`, check that the hostname no longer answers, then remove its DNS entry. For prod, publish the dashboard on a free localhost port (e.g. `127.0.0.1:8266:8265`) at the rollout; dev uses 8265. (audit report § 5.7)
 - [ ] Check why this workstation accepted outside connections during the 2026-10-23..26 test run (port 8010 was probed from the internet): firewall, router forwarding. The local stack itself binds to `127.0.0.1` since `79c3b7d7`.
 
 ## Repo hygiene

@@ -14,7 +14,7 @@ docker compose exec inference_ray serve status    # Ray Serve applications
 docker compose exec postgres psql -U postgres -d sportvid                 # local database
 ```
 
-- Ray dashboard: `http://127.0.0.1:8265`, *Serve* tab. Every application should be `RUNNING`; runs of a plugin whose application failed to deploy fail, and `plugin/available` stops offering it.
+- Ray dashboard: `http://127.0.0.1:8265`, *Serve* tab. On the servers it is not public, because it accepts job submissions: open a tunnel with `ssh -L 8265:127.0.0.1:8265 <user>@<server>` (stop the local stack first or use another local port). Only the dev stack publishes it so far. Every application should be `RUNNING`; runs of a plugin whose application failed to deploy fail, and `plugin/available` stops offering it.
 - Log lines carry `request_id`, `video_id`, `plugin_run_id`, `job_id`, `task_id` as fields ([logging.md](logging.md)); grep for the ID across services.
 
 ## Symptoms
